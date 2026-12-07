@@ -1,0 +1,26 @@
+{
+  "name": "@my-precious/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:dry-run": "wrangler deploy --dry-run",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "migrations:local": "wrangler d1 migrations apply my-precious --local",
+    "migrations:remote": "wrangler d1 migrations apply my-precious --remote",
+    "migrations:list": "wrangler d1 migrations list my-precious --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250901.0",
+    "typescript": "^5.8.3",
+    "vitest": "^4.0.14",
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.29",
+    "kysely-d1": "^0.4.0"
+  }
+}
