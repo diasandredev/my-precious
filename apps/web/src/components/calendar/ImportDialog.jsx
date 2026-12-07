@@ -6,11 +6,37 @@ export function ImportDialog({ isOpen, onClose, onImport }) {
     const [source, setSource] = useState(null); // 'c6' or 'picpay'
     const [file, setFile] = useState(null);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [isDragging, setIsDragging] = useState(false);
+    const [errorMsg, setErrorMsg] = useState('');
     const fileInputRef = useRef(null);
 
     const handleFileChange = (e) => {
         if (e.target.files && e.target.files[0]) {
             setFile(e.target.files[0]);
+            setErrorMsg('');
+        }
+    };
+
+    const handleDragOver = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsDragging(true);
+    };
+
+    const handleDragLeave = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsDragging(false);
+    };
+
+    const handleDrop = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsDragging(false);
+        const droppedFile = e.dataTransfer?.files?.[0];
+        if (droppedFile) {
+            setFile(droppedFile);
+            setErrorMsg('');
         }
     };
 
@@ -18,12 +44,13 @@ export function ImportDialog({ isOpen, onClose, onImport }) {
         if (!file || !source) return;
 
         setIsProcessing(true);
+        setErrorMsg('');
         try {
             await onImport(file, source);
             handleClose();
         } catch (error) {
             console.error('Import failed', error);
-            // Handle error (maybe show a toast or alert)
+            setErrorMsg(error?.message || 'Falha ao importar o arquivo. Verifique o formato.');
         } finally {
             setIsProcessing(false);
         }
@@ -33,6 +60,8 @@ export function ImportDialog({ isOpen, onClose, onImport }) {
         setSource(null);
         setFile(null);
         setIsProcessing(false);
+        setIsDragging(false);
+        setErrorMsg('');
         onClose();
     };
 
@@ -46,7 +75,7 @@ export function ImportDialog({ isOpen, onClose, onImport }) {
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
-            title="Import Transactions"
+            title="Importar Extrato"
             className="sm:max-w-[425px]"
         >
             {!source ? (
@@ -135,12 +164,29 @@ export function ImportDialog({ isOpen, onClose, onImport }) {
                         </div>
                     </div>
 
+                    {errorMsg && (
+                        <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-medium">
+                            {errorMsg}
+                        </div>
+                    )}
+
                     <div
+                        role="button"
+                        tabIndex={0}
                         onClick={() => fileInputRef.current?.click()}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                fileInputRef.current?.click();
+                            }
+                        }}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
                         className={`
-                            relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed 
-                            ${file ? 'border-primary bg-primary/5' : 'border-gray-200 hover:border-primary hover:bg-primary/5'} 
-                            p-10 transition-all cursor-pointer text-center
+                            relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed
+                            ${isDragging ? 'border-slate-900 bg-slate-100/80 scale-[1.01]' : file ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-primary hover:bg-primary/5'}
+                            p-10 transition-all cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900
                         `}
                     >
                         <input
@@ -160,19 +206,19 @@ export function ImportDialog({ isOpen, onClose, onImport }) {
                                     <p className="text-base font-semibold text-gray-900 break-all px-4">
                                         {file.name}
                                     </p>
-                                    <p className="text-xs text-gray-500 mt-1">
-                                        {(file.size / 1024).toFixed(1)} KB • Click to change
+                                    <p className="text-xs text-slate-500 mt-1">
+                                        {(file.size / 1024).toFixed(1)} KB • Clique ou arraste outro arquivo para trocar
                                     </p>
                                 </div>
                             </div>
                         ) : (
                             <div className="space-y-3">
-                                <div className="mx-auto h-16 w-16 bg-gray-50 rounded-full flex items-center justify-center group-hover:bg-primary/10 transition-colors">
-                                    <Upload className="h-8 w-8 text-gray-400 group-hover:text-primary transition-colors" />
+                                <div className="mx-auto h-16 w-16 bg-slate-50 rounded-full flex items-center justify-center group-hover:bg-primary/10 transition-colors">
+                                    <Upload className="h-8 w-8 text-slate-400 group-hover:text-primary transition-colors" />
                                 </div>
                                 <div>
-                                    <p className="text-sm font-semibold text-gray-900">
-                                        Click to upload {source === 'picpay' || source === 'itau' ? 'PDF' : 'CSV'}
+                                    <p className="text-sm font-semibold text-slate-900">
+                                        Clique para enviar {source === 'picpay' || source === 'itau' ? 'PDF' : 'CSV'}
                                     </p>
                                     <p className="text-xs text-gray-500">
                                         or drag and drop your file here

@@ -47,21 +47,14 @@ function InsightsTabContent() {
         return stats;
     }, [data.transactions]);
 
-    // Find index of current month for default selection
-    const initialMonthIndex = useMemo(() => {
-        const now = new Date();
-        const currentMonthKey = format(now, 'yyyy-MM');
-        const index = monthlyStats.findIndex(s => s.month === currentMonthKey);
-        return index >= 0 ? index : 0;
-    }, [monthlyStats]);
-
-    const [selectedMonthIndex, setSelectedMonthIndex] = useState(initialMonthIndex);
+    // Track selected month by stable YYYY-MM key (defaults to current month, never jumps to future months on async load)
+    const [selectedMonthKey, setSelectedMonthKey] = useState(() => format(new Date(), 'yyyy-MM'));
     const [expandedInsightIdx, setExpandedInsightIdx] = useState(null);
 
-    // Reset expansion when month changes
-    useMemo(() => {
-        setExpandedInsightIdx(null);
-    }, [selectedMonthIndex]);
+    const selectedMonthIndex = useMemo(() => {
+        const idx = monthlyStats.findIndex(s => s.month === selectedMonthKey);
+        return idx >= 0 ? idx : 0;
+    }, [monthlyStats, selectedMonthKey]);
 
     // Sync selected index if initial changes (e.g. data load) and user hasn't moved? 
     // Actually, explicit effect might be better, OR just use initial state key. 
@@ -146,9 +139,9 @@ function InsightsTabContent() {
 
     if (!currentMonthData) {
         return (
-            <div className="p-8 text-center text-gray-500">
-                <h2 className="text-xl font-semibold mb-2">No Enough Data</h2>
-                <p>Start adding expenses to see insights!</p>
+            <div className="p-8 text-center text-slate-500">
+                <h2 className="text-xl font-semibold mb-2">Dados insuficientes</h2>
+                <p>Comece adicionando lançamentos para visualizar seus insights financeiros.</p>
             </div>
         );
     }
@@ -156,7 +149,8 @@ function InsightsTabContent() {
     const navigateMonth = (direction) => {
         const newIndex = selectedMonthIndex + direction;
         if (newIndex >= 0 && newIndex < monthlyStats.length) {
-            setSelectedMonthIndex(newIndex);
+            setSelectedMonthKey(monthlyStats[newIndex].month);
+            setExpandedInsightIdx(null);
         }
     };
 
@@ -170,8 +164,8 @@ function InsightsTabContent() {
 
             {/* Header Section */}
             <PageHeader
-                title="Financial Insights"
-                description="Analyze your spending patterns and discover trends"
+                title="Insights Financeiros"
+                description="Analise seus padrões de consumo e acompanhe tendências por categoria."
             >
                 <div className="flex items-center gap-2">
                     {/* Settings Button */}
@@ -277,12 +271,15 @@ function InsightsTabContent() {
                         </div>
                         {monthlyStats[selectedMonthIndex + 1] && (
                             <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
-                                <span className="text-xs text-gray-400">vs last month</span>
-                                <div className={`flex items-center gap-1 text-xs font-medium ${currentMonthData.total > monthlyStats[selectedMonthIndex + 1].total ? 'text-red-500' : 'text-emerald-500'
-                                    }`}>
-                                    {currentMonthData.total > monthlyStats[selectedMonthIndex + 1].total ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                                    {Math.abs((currentMonthData.total - monthlyStats[selectedMonthIndex + 1].total) / monthlyStats[selectedMonthIndex + 1].total * 100).toFixed(0)}%
-                                </div>
+                                <span className="text-xs text-slate-500">vs mês anterior</span>
+                                {monthlyStats[selectedMonthIndex + 1].total > 0 ? (
+                                    <div className={`flex items-center gap-1 text-xs font-medium ${currentMonthData.total > monthlyStats[selectedMonthIndex + 1].total ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                        {currentMonthData.total > monthlyStats[selectedMonthIndex + 1].total ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                                        {Math.abs(((currentMonthData.total - monthlyStats[selectedMonthIndex + 1].total) / monthlyStats[selectedMonthIndex + 1].total) * 100).toFixed(0)}%
+                                    </div>
+                                ) : (
+                                    <span className="text-xs text-slate-400 font-medium">—</span>
+                                )}
                             </div>
                         )}
                     </CardContent>

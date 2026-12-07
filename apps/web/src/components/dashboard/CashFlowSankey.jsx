@@ -174,12 +174,15 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
             }
         });
 
+        if (totalIncome === 0 && totalExpense === 0) {
+            return { nodes: [], links: [] };
+        }
+
         // Center Node
-        const centerName = 'Cash Flow';
+        const centerName = 'Fluxo de Caixa';
         const centerIndex = nodes.length;
-        // Center color
         const centerColor = '#10b981';
-        nodes.push({ name: centerName, color: centerColor, value: totalIncome }); // Value here isn't strictly used for size by Recharts Sankey (it infers from links), but good for payload
+        nodes.push({ name: centerName, color: centerColor, value: totalIncome });
 
         // Expense Nodes (Targets)
         const firstExpenseIndex = nodes.length;
@@ -203,10 +206,10 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
 
         if (totalIncome > totalExpense) {
             surplusIndex = nodes.length;
-            nodes.push({ name: 'Surplus', color: '#10b981', value: totalIncome - totalExpense });
+            nodes.push({ name: 'Superávit', color: '#10b981', value: totalIncome - totalExpense });
         } else if (totalExpense > totalIncome) {
             deficitIndex = nodes.length;
-            nodes.push({ name: 'Deficit', color: '#f59e0b', value: totalExpense - totalIncome });
+            nodes.push({ name: 'Déficit', color: '#f59e0b', value: totalExpense - totalIncome });
         }
 
         // --- LINKS ---
@@ -299,13 +302,21 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
             });
         }
 
-        return { nodes, links };
+        return {
+            nodes,
+            links,
+            summary: {
+                count: filtered.length,
+                totalIncome,
+                totalExpense,
+            },
+        };
     }, [transactions, recurringTransactions, categories, selectedMonth]);
 
     // Custom Node
-    const MyCustomNode = ({ x, y, width, height, index, payload, containerWidth }) => {
+    const MyCustomNode = ({ x, y, width, height, index, payload }) => {
         const isLeft = x < 100;
-        const isCaixa = payload.name === 'Cash Flow';
+        const isCaixa = payload.name === 'Fluxo de Caixa';
         let textAnchor = 'start';
         let tx = x + width + 8;
         let ty = y + height / 2;
@@ -386,10 +397,14 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
 
     return (
         <Card className="col-span-1 lg:col-span-3 p-6 bg-white min-h-[500px] rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all mb-4">
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
                 <div>
                     <h3 className="text-lg font-bold text-slate-900">Fluxo de Caixa (Sankey)</h3>
-                    <p className="text-xs text-slate-400">Visualização do fluxo de receitas para despesas</p>
+                    <p className="text-xs text-slate-500">
+                        {data.summary
+                            ? `${data.summary.count} lançamentos • Receitas ${formatCurrency(data.summary.totalIncome)} • Despesas ${formatCurrency(data.summary.totalExpense)}`
+                            : 'Visualização do fluxo de receitas para despesas'}
+                    </p>
                 </div>
 
                 {/* Custom Month Selector */}
@@ -417,7 +432,7 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
                                                     setSelectedMonth(opt.value);
                                                     setIsDropdownOpen(false);
                                                 }}
-                                                className={`px-3 py-2 text-sm cursor-pointer capitalize hover:bg-gray-50 transition-colors ${selectedMonth === opt.value ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-700'
+                                                className={`px-3 py-1.5 text-xs rounded-lg cursor-pointer capitalize hover:bg-slate-100 transition-colors ${selectedMonth === opt.value ? 'bg-slate-900 text-white font-semibold hover:bg-slate-800' : 'text-slate-700'
                                                     }`}
                                             >
                                                 {opt.label}
@@ -431,11 +446,15 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
                 </div>
             </div>
 
-            <div className="h-[500px] w-full">
-                {data.nodes.length > 0 ? (
-                    <ResponsiveContainer width="100%" height="100%">
+            <div className="h-[500px] w-full overflow-x-auto custom-scrollbar">
+                {data.nodes.length > 0 && data.links.length > 0 ? (
+                    <div className="h-full min-w-[580px]">
+                    <ResponsiveContainer key={selectedMonth} width="100%" height="100%">
                         <Sankey
-                            data={data}
+                            data={{
+                                nodes: data.nodes.map(n => ({ ...n })),
+                                links: data.links.map(l => ({ ...l })),
+                            }}
                             node={<MyCustomNode />}
                             link={<DemoLink />}
                             nodePadding={20}
@@ -454,7 +473,7 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
                                             <div>{source.name} → {target.name}</div>
                                             <div className="font-bold">{formatCurrency(value)}</div>
                                             <div className={`uppercase text-[10px] tracking-wider font-semibold ${isProjected ? 'text-amber-500' : 'text-emerald-600'}`}>
-                                                {isProjected ? 'Projected' : 'Confirmed'}
+                                                {isProjected ? 'Projetado' : 'Confirmado'}
                                             </div>
                                         </div>
                                     );
@@ -472,11 +491,11 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
                                         {confirmed !== undefined && (
                                             <>
                                                 <div className="flex justify-between gap-4 text-emerald-600">
-                                                    <span>Confirmed:</span>
+                                                    <span>Confirmado:</span>
                                                     <span>{formatCurrency(confirmed)}</span>
                                                 </div>
                                                 <div className="flex justify-between gap-4 text-amber-500">
-                                                    <span>Projected:</span>
+                                                    <span>Projetado:</span>
                                                     <span>{formatCurrency(projected)}</span>
                                                 </div>
                                             </>
@@ -486,9 +505,10 @@ export function CashFlowSankey({ transactions, recurringTransactions = [], categ
                             }} />
                         </Sankey>
                     </ResponsiveContainer>
+                    </div>
                 ) : (
-                    <div className="flex items-center justify-center h-full text-gray-400">
-                        Sem dados para este período
+                    <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                        Sem dados para este período.
                     </div>
                 )}
             </div>

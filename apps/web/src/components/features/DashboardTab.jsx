@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router-dom';
 import { useDashboardData } from '../../hooks/useDashboardData';
 import { Helmet } from 'react-helmet-async';
 import { PageHeader } from '../layout/PageHeader';
@@ -12,8 +11,6 @@ import { DashboardExpensesBreakdown } from '../dashboard/DashboardExpensesBreakd
 import { CashFlowSankey } from '../dashboard/CashFlowSankey';
 
 export function DashboardTab() {
-    const navigate = useNavigate();
-    // ... data fetching ...
     const {
         netWorthStats,
         assetsByCurrency,
@@ -23,7 +20,6 @@ export function DashboardTab() {
         sortedAccounts,
         chartData,
         pieData,
-        projectionData,
         currentMonthMetrics,
         breakdownFilter,
         setBreakdownFilter,
@@ -33,7 +29,7 @@ export function DashboardTab() {
     } = useDashboardData();
 
     return (
-        <div className="flex h-full w-full overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:h-full w-full lg:overflow-hidden">
             <Helmet>
                 <title>Dashboard - Precious</title>
                 <meta name="description" content="Overview of your financial health, including net worth, recent transactions, and asset allocation." />
@@ -41,7 +37,7 @@ export function DashboardTab() {
             </Helmet>
 
             {/* Left Column: Scrollable Dashboard Content */}
-            <div className="flex-1 h-full overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6 custom-scrollbar">
+            <div className="flex-1 lg:h-full lg:overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6 custom-scrollbar">
                 <PageHeader
                     title="Painel Geral"
                     description="Visão consolidada do seu patrimônio, fluxo de caixa e alocação de ativos."
@@ -106,21 +102,11 @@ export function DashboardTab() {
                         categories={data.categories}
                         formatCurrency={formatCurrency}
                     />
-
-                    {/* Mobile fallback for smaller viewports (< lg) */}
-                    <div className="lg:hidden pt-4">
-                        <DashboardRecentTransactions
-                            transactions={data.transactions}
-                            categories={data.categories}
-                            formatCurrency={formatCurrency}
-                            className="rounded-2xl border border-slate-200/80 shadow-xs"
-                        />
-                    </div>
                 </div>
             </div>
 
-            {/* Right Column: Fixed Lateral Panel (No padding on top, unboxed, flush to screen top/bottom) */}
-            <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 h-full border-l border-slate-200/80 bg-white/95 backdrop-blur-md flex-col z-10">
+            {/* Right Column: Recent Transactions (stacks cleanly below on < lg, fixed right panel on lg+) */}
+            <aside className="w-full lg:w-80 xl:w-96 shrink-0 lg:h-full border-t lg:border-t-0 lg:border-l border-slate-200/80 bg-white/95 backdrop-blur-md flex flex-col z-10">
                 <DashboardRecentTransactions
                     transactions={data.transactions}
                     categories={data.categories}

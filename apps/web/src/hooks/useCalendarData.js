@@ -1,20 +1,18 @@
-import { useState, useMemo } from 'react';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, parseISO, isValid, startOfWeek, endOfWeek } from 'date-fns';
+import { useState, useMemo, useCallback } from 'react';
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isValid, startOfWeek, endOfWeek } from 'date-fns';
+import { toast } from 'sonner';
 import { useData } from '../contexts/DataContext';
 import { getFinancialsForMonth } from '../lib/financialPeriodUtils';
-import { parseTransactionsCSV } from '../lib/csvParser';
 import { categorizeTransaction } from '../lib/categorizer';
 
-
-
 export function useCalendarData() {
-    const { data, addRecurringTransaction, updateRecurringTransaction, deleteRecurringTransaction, skipRecurringTransaction, addTransaction, updateTransaction, deleteTransaction, syncData } = useData();
+    const { data, addRecurringTransaction, updateRecurringTransaction, skipRecurringTransaction, addTransaction, updateTransaction, deleteTransaction, syncData } = useData();
     const [currentMonth, setCurrentMonth] = useState(new Date());
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [itemType, setItemType] = useState('one-time'); // 'one-time' or 'recurring'
-    const [selectedDate, setSelectedDate] = useState(new Date());
+    const [itemType, setItemType] = useState('one-time');
     const [editingItem, setEditingItem] = useState(null);
-    const [isConfirming, setIsConfirming] = useState(false); // For variable expenses confirmation
+    const [isConfirming, setIsConfirming] = useState(false);
+    const [confirmDialog, setConfirmDialog] = useState(null);
 
     const [formData, setFormData] = useState({
         title: '',
@@ -38,8 +36,20 @@ export function useCalendarData() {
     }, [currentMonth]);
 
     const financialsHistory = useMemo(() => {
-        return getFinancialsForMonth(currentMonth, data.recurringTransactions, data.transactions, data.fixedExpenses || []);
-    }, [currentMonth, data.recurringTransactions, data.transactions, data.fixedExpenses]);
+        return getFinancialsForMonth(currentMonth, data.recurringTransactions, data.transactions);
+    }, [currentMonth, data.recurringTransactions, data.transactions]);
+
+    // Pre-group items by YYYY-MM-DD for O(1) calendar cell lookup
+    const itemsByDayMap = useMemo(() => {
+        const map = new Map();
+        for (const item of financialsHistory) {
+            if (!isValid(item.date)) continue;
+            const key = format(item.date, 'yyyy-MM-dd');
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(item);
+        }
+        return map;
+    }, [financialsHistory]);
 
     const monthlyFinancials = useMemo(() => {
         const income = financialsHistory.filter(i => i.type === 'INCOME').reduce((acc, i) => acc + i.amount, 0);
@@ -52,19 +62,12 @@ export function useCalendarData() {
         };
     }, [financialsHistory]);
 
-    const getItemsForDay = (day) => {
-        // financialPeriodUtils returns items where item.date is a Date object (or sometimes string if raw?) 
-        // We safely handle both by comparing ISO strings YYYY-MM-DD
-        const targetDateStr = format(day, 'yyyy-MM-dd');
-        return financialsHistory.filter(item => {
-            const itemDateStr = isValid(item.date) ? format(item.date, 'yyyy-MM-dd') : null;
-            return itemDateStr === targetDateStr;
-        });
-    };
+    const getItemsForDay = useCallback((day) => {
+        return itemsByDayMap.get(format(day, 'yyyy-MM-dd')) || [];
+    }, [itemsByDayMap]);
 
     // Handlers
     const handleDayClick = (day) => {
-        setSelectedDate(day);
         setFormData({
             title: '',
             amount: '',
@@ -104,7 +107,7 @@ export function useCalendarData() {
         //   Let's treat Realized Children as "Confirming" mode too (Read Only fields), but maybe button says "Update" or "Save".
         //   Let's use `isConfirming` to trigger the Read-Only state in the modal.
 
-        setIsConfirming(false);
+        setIsConfirming(item.status === 'PROJECTED');
 
         // item.date comes from financialPeriodUtils which returns Date objects.
         // We must format it to yyyy-MM-dd for HTML date inputs.
@@ -126,40 +129,33 @@ export function useCalendarData() {
         setIsModalOpen(true);
     };
 
-    const handleDelete = async (item) => {
-        if (confirm('Are you sure you want to delete this item?')) {
-            if (item.status === 'PROJECTED' && item.recurringTransactionId) {
-                // It's a projection, so we skip this specific instance
-                const dateStr = format(item.date, 'yyyy-MM-dd');
-                await skipRecurringTransaction(item.recurringTransactionId, dateStr);
-            } else if (item.isRecurring && !item.status) {
-                // Fallback for logic that might treat "isRecurring" property as "Definition" 
-                // But usually we don't delete definitions from the calendar view, only instances.
-                // If the user TRULY wants to delete the series, they should edit -> delete series.
-                // For now, assuming clicking "Delete" on an item means "Delete this instance".
-
-                // If item is a PAID transaction linked to a recurring one:
-                if (item.recurringTransactionId || item.fixedItemId) {
-                    // Deleting a Realized Transaction should probably invoke standard deleteTransaction
-                    // AND if the user wants to remove the slot, we might need to skip getting it back as projection?
-                    // Standard behavior: Delete Transaction -> Projection Reappears (Unpaid).
+    const handleDelete = (item) => {
+        setConfirmDialog({
+            title: 'Excluir lançamento',
+            description: item.status === 'PROJECTED'
+                ? `Deseja pular a ocorrência projetada "${item.title || item.name}" nesta data?`
+                : `Tem certeza que deseja excluir "${item.title || item.name}"?`,
+            confirmLabel: item.status === 'PROJECTED' ? 'Pular ocorrência' : 'Excluir',
+            onConfirm: async () => {
+                if (item.status === 'PROJECTED' && item.recurringTransactionId) {
+                    const dateStr = format(item.date, 'yyyy-MM-dd');
+                    await skipRecurringTransaction(item.recurringTransactionId, dateStr);
+                } else {
                     await deleteTransaction(item.id);
                 }
-            } else if (item.fixedItemId || item.recurringTransactionId) {
-                // Realized Transaction linked to Recurring
-                await deleteTransaction(item.id);
-            } else {
-                // One-time transaction
-                await deleteTransaction(item.id);
-            }
-            setIsModalOpen(false);
-        }
+                setIsModalOpen(false);
+                toast.success('Lançamento removido.');
+            },
+        });
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         const amount = parseFloat(formData.amount);
-        if (!amount) return;
+        if (!Number.isFinite(amount) || amount <= 0) {
+            toast.error('Informe um valor maior que zero.');
+            return;
+        }
 
         const commonData = {
             title: formData.title,
@@ -244,31 +240,23 @@ export function useCalendarData() {
                 }
             }
             setIsModalOpen(false);
+            toast.success(editingItem ? 'Lançamento atualizado!' : 'Lançamento adicionado!');
         } catch (error) {
             console.error("Error saving item:", error);
-            alert("Failed to save item.");
+            toast.error('Falha ao salvar lançamento.');
         }
     };
 
-    // Helper to generate consistent ID
-    const generateTransactionHash = (t) => {
-        // Create a string from stable fields
-        // Format: DATE|DESCRIPTION|AMOUNT|CARD_LAST_4|INSTALLMENT
-        // We use Math.abs(amount) to be safe, though parser ensures positive.
-        // Description should be trimmed and lowercase for better matching?
-        // User request: "hash unico... considerar todas as informacoes"
-        const rawString = `${t.date}|${t.description.trim()}|${Math.abs(t.amount).toFixed(2)}|${t.cardLastDigits || ''}|${t.installment || ''}|${t.cardName || ''}`;
-
-        // Simple hash function (DJB2 variant or similar) for short ID, or just use btoa (Base64) of the string?
-        // Let's use a simple string hash for readability/debuggability if length ok, or actual hash.
-        // Since we want "ID", let's make it look like a hash.
+    // Deterministic hash ID including time & per-file occurrence index to avoid same-day collisions
+    const generateTransactionHash = (t, occurrenceIndex = 0) => {
+        const suffix = occurrenceIndex > 0 ? `|${occurrenceIndex}` : '';
+        const rawString = `${t.date}|${t.time || ''}|${t.description.trim()}|${Math.abs(t.amount).toFixed(2)}|${t.cardLastDigits || ''}|${t.installment || ''}|${t.cardName || ''}${suffix}`;
         let hash = 0;
         for (let i = 0; i < rawString.length; i++) {
             const char = rawString.charCodeAt(i);
             hash = ((hash << 5) - hash) + char;
-            hash = hash & hash; // Convert to 32bit integer
+            hash = hash & hash;
         }
-        // formatting as hex to be cleaner
         return `hash_${Math.abs(hash).toString(16)}`;
     };
 
@@ -277,73 +265,51 @@ export function useCalendarData() {
         let skippedCount = 0;
 
         try {
+            const existingIds = new Set((data.transactions || []).map(t => t.id));
+            const seenInFile = new Map();
+
             for (const t of transactions) {
-                // 1. Generate Hash ID
-                const hashId = generateTransactionHash(t);
+                const tupleKey = `${t.date}|${t.time || ''}|${t.description.trim()}|${Math.abs(t.amount).toFixed(2)}`;
+                const occurrence = seenInFile.get(tupleKey) || 0;
+                seenInFile.set(tupleKey, occurrence + 1);
 
-                // 2. Check for Duplicates (Idempotency)
-                // Check if any existing transaction has this ID
-                const isDuplicate = data.transactions.some(existing => existing.id === hashId);
+                const hashId = generateTransactionHash(t, occurrence);
 
-                if (isDuplicate) {
+                if (existingIds.has(hashId)) {
                     skippedCount++;
                     continue;
                 }
+                existingIds.add(hashId);
 
-                // Categorize returns the CATEGORY ID string
                 const categoryId = categorizeTransaction(t.description, t.categoryOriginal || t.description, data.categories || []);
 
-                // Create transaction using the Hash as ID
                 await addTransaction({
-                    id: hashId, // Use the generated hash as ID
+                    id: hashId,
                     title: t.description,
                     amount: Math.abs(t.amount),
-                    type: t.type || 'EXPENSE', // Support dynamic type
+                    type: t.type || 'EXPENSE',
                     date: t.date,
                     categoryId: categoryId || 'cat_other',
                     status: 'CONFIRMED',
-                    // Persist extra metadata for future reference/debugging
                     cardName: t.cardName || null,
                     cardLastDigits: t.cardLastDigits || null,
                     installment: t.installment || null
-                }, { autoSync: false }); // Batch optimization
+                }, { autoSync: false });
                 importedCount++;
             }
 
-            // Trigger sync once manually if we imported anything
             if (importedCount > 0 && syncData) {
-                console.log(`[CSV Import] Imported ${importedCount} items. Triggering manual batch sync.`);
                 syncData();
             }
 
-            let msg = `Successfully imported ${importedCount} transactions!`;
-            if (skippedCount > 0) msg += ` (${skippedCount} duplicates skipped)`;
-            alert(msg);
-
+            const msg = skippedCount > 0
+                ? `${importedCount} transações importadas (${skippedCount} duplicadas ignoradas).`
+                : `${importedCount} transações importadas com sucesso!`;
+            toast.success(msg);
         } catch (error) {
             console.error('Import logic error:', error);
-            alert('Failed to process imported data.');
+            toast.error('Falha ao processar os dados importados.');
         }
-    };
-
-    const handleFileUpload = async (event) => {
-        // Legacy support if needed, or wrapped
-        const file = event.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            const text = e.target.result;
-            try {
-                const { transactions, errors } = parseTransactionsCSV(text);
-                if (errors.length > 0) console.warn("CSV Import warnings:", errors);
-                await handleImportTransactions(transactions);
-                event.target.value = '';
-            } catch (error) {
-                console.error('Legacy CSV Import error:', error);
-            }
-        };
-        reader.readAsText(file);
     };
 
     return {
@@ -362,10 +328,11 @@ export function useCalendarData() {
         handleEditItem,
         handleDelete,
         handleSubmit,
-        handleFileUpload,
-        handleImportTransactions, // New exposed method
+        handleImportTransactions,
         isConfirming,
         editingItem,
-        data
+        data,
+        confirmDialog,
+        setConfirmDialog
     };
 }

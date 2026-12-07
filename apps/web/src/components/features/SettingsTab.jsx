@@ -1,17 +1,31 @@
 import { useState, useEffect, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
+import { toast } from 'sonner';
 import { useData } from '../../contexts/DataContext';
 import { api } from '../../lib/api';
-import { Card, Button, Label, Input, Modal, IconPicker } from '../ui';
+import { Card, Button, Label, Input, Modal, IconPicker, ConfirmDialog } from '../ui';
 import { Save, Plus, Trash2, Edit2, Download, Upload, Loader2 } from 'lucide-react';
 import { getIcon } from '../../lib/icons';
 import { PageHeader } from '../layout/PageHeader';
 
+const sanitizeHex6 = (color) => {
+    const raw = String(color || '#3b82f6').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+    if (/^#[0-9a-fA-F]{8}$/.test(raw)) return raw.slice(0, 7);
+    return '#3b82f6';
+};
+
+const CATEGORY_TYPE_LABELS = {
+    EXPENSE: 'Despesa',
+    INCOME: 'Receita',
+    BOTH: 'Ambos',
+};
+
 export function SettingsTab() {
     const { data, updateSettings, addCategory, updateCategory, deleteCategory, refreshData } = useData();
     const [currency, setCurrency] = useState(data.settings?.mainCurrency || 'BRL');
+    const [confirmDialog, setConfirmDialog] = useState(null);
 
-    // Sync local currency select when remote settings load
     useEffect(() => {
         if (data.settings?.mainCurrency) {
             setCurrency(data.settings.mainCurrency);
@@ -35,7 +49,7 @@ export function SettingsTab() {
 
     const handleSaveSettings = () => {
         updateSettings({ mainCurrency: currency });
-        alert('Configurações salvas!');
+        toast.success('Configurações salvas!');
     };
 
     const handleExportBackup = () => {
@@ -57,27 +71,13 @@ export function SettingsTab() {
         a.download = `my-precious-backup-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
+        toast.success('Backup JSON exportado!');
     };
 
-    const handleImportFile = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-
+    const runBackupImport = async (parsed) => {
         setIsImporting(true);
         setImportStatus(null);
         try {
-            const text = await file.text();
-            const parsed = JSON.parse(text);
-
-            const replaceExisting = window.confirm(
-                'Deseja MESCLAR os dados do backup com os atuais?\n\nOK = Mesclar (mantém dados existentes e atualiza IDs iguais)\nCancelar = abortar importação'
-            );
-            if (!replaceExisting) {
-                setIsImporting(false);
-                e.target.value = '';
-                return;
-            }
-
             const result = await api.importBackup({
                 mode: 'merge',
                 accounts: parsed.accounts || [],
@@ -89,19 +89,60 @@ export function SettingsTab() {
             });
 
             await refreshData();
-            setImportStatus({
-                type: 'success',
-                message: `Backup importado: ${result.counts.accounts} contas, ${result.counts.snapshots} snapshots, ${result.counts.fixedItems} recorrentes, ${result.counts.transactions} transações e ${result.counts.categories} categorias.`,
-            });
+            const message = `Backup importado: ${result.counts.accounts} contas, ${result.counts.snapshots} snapshots, ${result.counts.fixedItems} recorrentes, ${result.counts.transactions} transações e ${result.counts.categories} categorias.`;
+            setImportStatus({ type: 'success', message });
+            toast.success('Backup importado com sucesso!');
         } catch (err) {
             console.error('Import backup failed:', err);
-            setImportStatus({
-                type: 'error',
-                message: err?.message || 'Falha ao importar backup JSON. Verifique o formato do arquivo.',
-            });
+            const message = err?.message || 'Falha ao importar backup JSON. Verifique o formato do arquivo.';
+            setImportStatus({ type: 'error', message });
+            toast.error(message);
         } finally {
             setIsImporting(false);
-            e.target.value = '';
+        }
+    };
+
+    const handleImportFile = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+
+        try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+
+            const hasValidShape =
+                parsed &&
+                typeof parsed === 'object' &&
+                !Array.isArray(parsed) &&
+                (
+                    Array.isArray(parsed.accounts) ||
+                    Array.isArray(parsed.snapshots) ||
+                    Array.isArray(parsed.transactions) ||
+                    Array.isArray(parsed.fixedItems) ||
+                    Array.isArray(parsed.recurringTransactions) ||
+                    Array.isArray(parsed.categories)
+                );
+
+            if (!hasValidShape) {
+                const msg = 'Arquivo inválido: este JSON não parece ser um backup do Precious.';
+                setImportStatus({ type: 'error', message: msg });
+                toast.error(msg);
+                return;
+            }
+
+            setConfirmDialog({
+                title: 'Importar backup JSON',
+                description: 'Os dados do backup serão mesclados com os dados atuais (registros com o mesmo ID serão atualizados). Deseja continuar?',
+                confirmLabel: 'Importar e mesclar',
+                variant: 'default',
+                onConfirm: () => runBackupImport(parsed),
+            });
+        } catch (err) {
+            console.error('Invalid JSON file:', err);
+            const msg = 'Não foi possível ler o arquivo JSON.';
+            setImportStatus({ type: 'error', message: msg });
+            toast.error(msg);
         }
     };
 
@@ -109,7 +150,7 @@ export function SettingsTab() {
         setEditingCategory(category);
         setCategoryForm({
             name: category.name,
-            color: category.color,
+            color: sanitizeHex6(category.color),
             type: category.type || 'EXPENSE',
             icon: category.icon || 'Tag'
         });
@@ -129,26 +170,42 @@ export function SettingsTab() {
 
     const handleCategorySubmit = (e) => {
         e.preventDefault();
+        const payload = { ...categoryForm, color: sanitizeHex6(categoryForm.color) };
         if (editingCategory) {
-            updateCategory(editingCategory.id, categoryForm);
+            updateCategory(editingCategory.id, payload);
+            toast.success('Categoria atualizada!');
         } else {
-            addCategory(categoryForm);
+            addCategory(payload);
+            toast.success('Categoria criada!');
         }
         setIsCategoryModalOpen(false);
     };
 
-    const handleDeleteCategory = (id) => {
-        if (window.confirm('Tem certeza que deseja excluir esta categoria?')) {
-            deleteCategory(id);
-        }
+    const handleDeleteCategory = (cat) => {
+        const linkedTx = (data.transactions || []).filter(t => t.categoryId === cat.id).length;
+        const linkedRec = (data.recurringTransactions || []).filter(r => r.categoryId === cat.id).length;
+        const totalLinked = linkedTx + linkedRec;
+
+        const desc = totalLinked > 0
+            ? `A categoria "${cat.name}" está vinculada a ${totalLinked} lançamento(s). Eles ficarão sem categoria se você continuar.`
+            : `Tem certeza que deseja excluir a categoria "${cat.name}"?`;
+
+        setConfirmDialog({
+            title: 'Excluir categoria',
+            description: desc,
+            confirmLabel: 'Excluir',
+            onConfirm: () => {
+                deleteCategory(cat.id);
+                toast.success('Categoria excluída.');
+            },
+        });
     };
 
     return (
         <div className="space-y-6 max-w-4xl mx-auto pb-12">
             <Helmet>
-                <title>Settings - Precious</title>
-                <meta name="description" content="Manage your application preferences, currencies, and transaction categories." />
-                <link rel="canonical" href="https://my-precious-app.com/settings" />
+                <title>Configurações - Precious</title>
+                <meta name="description" content="Gerencie preferências, moeda principal, backups e categorias." />
             </Helmet>
 
             <PageHeader
@@ -160,8 +217,9 @@ export function SettingsTab() {
             <SettingsSection title="Preferências Gerais" description="Defina a moeda base para consolidação de patrimônio.">
                 <div className="space-y-4 max-w-md">
                     <div>
-                        <Label className="mb-2 block text-xs font-bold text-slate-500 uppercase tracking-wider">Moeda Principal</Label>
+                        <Label htmlFor="main-currency" className="mb-2 block text-xs font-bold text-slate-500 uppercase tracking-wider">Moeda Principal</Label>
                         <select
+                            id="main-currency"
                             value={currency}
                             onChange={(e) => setCurrency(e.target.value)}
                             className="flex h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10 cursor-pointer"
@@ -171,7 +229,7 @@ export function SettingsTab() {
                             <option value="EUR">EUR (€) - Euro</option>
                             <option value="GBP">GBP (£) - Libra Esterlina</option>
                         </select>
-                        <p className="text-xs text-slate-400 mt-1.5">
+                        <p className="text-xs text-slate-500 mt-1.5">
                             Utilizada para converter todos os saldos e relatórios consolidados.
                         </p>
                     </div>
@@ -222,6 +280,8 @@ export function SettingsTab() {
 
                     {importStatus && (
                         <div
+                            role="status"
+                            aria-live="polite"
                             className={`p-3.5 rounded-xl text-xs font-medium border ${
                                 importStatus.type === 'success'
                                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
@@ -246,48 +306,51 @@ export function SettingsTab() {
                 }
             >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {data.categories?.map(cat => (
-                        <div key={cat.id} className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/70 bg-white shadow-xs hover:shadow-md transition-all group">
-                            <div className="flex items-center gap-3">
-                                <div
-                                    className="w-10 h-10 rounded-xl flex items-center justify-center shadow-xs"
-                                    style={{ backgroundColor: `${cat.color}15` }}
-                                >
-                                    {(() => {
-                                        const Icon = getIcon(cat.icon);
-                                        return <Icon size={18} style={{ color: cat.color }} />;
-                                    })()}
+                    {data.categories?.map(cat => {
+                        const safeColor = sanitizeHex6(cat.color);
+                        const Icon = getIcon(cat.icon);
+                        return (
+                            <div key={cat.id} className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/70 bg-white shadow-xs hover:shadow-md transition-all group">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div
+                                        className="w-10 h-10 rounded-xl flex items-center justify-center shadow-xs shrink-0"
+                                        style={{ backgroundColor: `${safeColor}15` }}
+                                    >
+                                        <Icon size={18} style={{ color: safeColor }} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <h4 className="text-xs font-bold text-slate-900 truncate">{cat.name}</h4>
+                                        <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                                            {CATEGORY_TYPE_LABELS[cat.type] || cat.type}
+                                        </span>
+                                    </div>
                                 </div>
-                                <div>
-                                    <h4 className="text-xs font-bold text-slate-900">{cat.name}</h4>
-                                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                                        {cat.type}
-                                    </span>
+                                <div className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity shrink-0">
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={`Editar categoria ${cat.name}`}
+                                        className="h-7 w-7 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                        onClick={() => handleEditCategory(cat)}
+                                    >
+                                        <Edit2 size={13} />
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={`Excluir categoria ${cat.name}`}
+                                        className="h-7 w-7 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+                                        onClick={() => handleDeleteCategory(cat)}
+                                    >
+                                        <Trash2 size={13} />
+                                    </Button>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
-                                    onClick={() => handleEditCategory(cat)}
-                                >
-                                    <Edit2 size={13} />
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                    onClick={() => handleDeleteCategory(cat.id)}
-                                >
-                                    <Trash2 size={13} />
-                                </Button>
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
 
                     {(!data.categories || data.categories.length === 0) && (
-                        <p className="text-xs text-slate-400 col-span-2 text-center py-8">
+                        <p className="text-xs text-slate-500 col-span-2 text-center py-8">
                             Nenhuma categoria cadastrada. Crie uma para começar!
                         </p>
                     )}
@@ -302,8 +365,9 @@ export function SettingsTab() {
             >
                 <form onSubmit={handleCategorySubmit} className="space-y-4">
                     <div>
-                        <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Nome da Categoria</Label>
+                        <Label htmlFor="cat-name" className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Nome da Categoria</Label>
                         <Input
+                            id="cat-name"
                             value={categoryForm.name}
                             onChange={e => setCategoryForm({ ...categoryForm, name: e.target.value })}
                             placeholder="ex: Mercado, Moradia..."
@@ -312,10 +376,11 @@ export function SettingsTab() {
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Tipo</Label>
+                            <Label htmlFor="cat-type" className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Tipo</Label>
                             <select
+                                id="cat-type"
                                 value={categoryForm.type}
                                 onChange={e => setCategoryForm({ ...categoryForm, type: e.target.value })}
                                 className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/10 cursor-pointer"
@@ -326,15 +391,16 @@ export function SettingsTab() {
                             </select>
                         </div>
                         <div>
-                            <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Cor</Label>
+                            <Label htmlFor="cat-color" className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Cor</Label>
                             <div className="flex items-center gap-2 h-10">
                                 <input
+                                    id="cat-color"
                                     type="color"
-                                    value={categoryForm.color}
+                                    value={sanitizeHex6(categoryForm.color)}
                                     onChange={e => setCategoryForm({ ...categoryForm, color: e.target.value })}
                                     className="h-10 w-12 p-0.5 rounded-xl border border-slate-200 cursor-pointer bg-white"
                                 />
-                                <span className="text-xs font-mono text-slate-500 uppercase font-semibold">{categoryForm.color}</span>
+                                <span className="text-xs font-mono text-slate-600 uppercase font-semibold">{sanitizeHex6(categoryForm.color)}</span>
                             </div>
                         </div>
                     </div>
@@ -359,6 +425,16 @@ export function SettingsTab() {
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                isOpen={Boolean(confirmDialog)}
+                onClose={() => setConfirmDialog(null)}
+                onConfirm={confirmDialog?.onConfirm}
+                title={confirmDialog?.title}
+                description={confirmDialog?.description}
+                confirmLabel={confirmDialog?.confirmLabel}
+                variant={confirmDialog?.variant}
+            />
         </div>
     );
 }
@@ -370,7 +446,7 @@ function SettingsSection({ title, description, children, action }) {
                 <div>
                     <h3 className="text-base font-bold text-slate-900">{title}</h3>
                     {description && (
-                        <p className="text-xs text-slate-400 mt-0.5">{description}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{description}</p>
                     )}
                 </div>
                 {action && <div>{action}</div>}

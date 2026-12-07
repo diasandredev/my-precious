@@ -29,22 +29,26 @@ export function DashboardAssetCharts({ evolutionData, allocationData, sortedAcco
                     </div>
                 </div>
                 <div className="h-[400px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={evolutionData}>
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                            <XAxis
-                                dataKey="name"
-                                axisLine={false}
-                                tickLine={false}
-                                tick={{ fill: '#94a3b8', fontSize: 12 }}
-                                dy={10}
-                            />
-                            <YAxis
-                                axisLine={false}
-                                tickLine={false}
-                                tick={{ fill: '#94a3b8', fontSize: 12 }}
-                                tickFormatter={(value) => `R$${value / 1000}k`}
-                            />
+                    {evolutionData && evolutionData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={evolutionData}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                                <XAxis
+                                    dataKey="name"
+                                    axisLine={false}
+                                    tickLine={false}
+                                    tick={{ fill: '#64748b', fontSize: 12 }}
+                                    dy={10}
+                                />
+                                <YAxis
+                                    axisLine={false}
+                                    tickLine={false}
+                                    tick={{ fill: '#64748b', fontSize: 12 }}
+                                    tickFormatter={(value) => {
+                                        if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(0)}k`;
+                                        return `${value}`;
+                                    }}
+                                />
                             <Tooltip
                                 cursor={{ fill: 'rgba(0,0,0,0.02)' }}
                                 content={({ active, payload, label }) => {
@@ -104,7 +108,12 @@ export function DashboardAssetCharts({ evolutionData, allocationData, sortedAcco
                                 />
                             ))}
                         </BarChart>
-                    </ResponsiveContainer>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex items-center justify-center h-full text-sm text-slate-500">
+                            Nenhum snapshot de patrimônio registrado ainda.
+                        </div>
+                    )}
                 </div>
             </Card>
         </div>

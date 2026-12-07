@@ -3,7 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import { useAuth } from '../contexts/AuthContext';
 import { Button, Input } from '@/components/ui';
 import logo from '../assets/logo.png';
-import { Loader2, ArrowRight } from 'lucide-react';
+import { Loader2, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 export function Login() {
     const { login, signup, loginWithGoogle, isGoogleEnabled } = useAuth();
@@ -12,6 +12,7 @@ export function Login() {
     const [isSignUp, setIsSignUp] = useState(false);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
 
     const handleGoogleLogin = async () => {
         setIsLoading(true);
@@ -58,16 +59,15 @@ export function Login() {
     };
 
     return (
-        <main className="relative min-h-screen flex items-center justify-center bg-slate-50/70 p-4 selection:bg-slate-900 selection:text-white">
+        <main className="relative min-h-screen overflow-hidden flex items-center justify-center bg-slate-50/70 p-4 selection:bg-slate-900 selection:text-white">
             <Helmet>
                 <title>{isSignUp ? 'Criar Conta - Precious' : 'Entrar - Precious'}</title>
                 <meta name="description" content="Acesse com segurança seu painel do Precious para gerenciar finanças e patrimônio." />
-                <link rel="canonical" href="https://my-precious-app.com/login" />
             </Helmet>
 
             {/* Subtle background ambient glow */}
-            <div className="absolute top-1/4 -left-20 w-96 h-96 bg-blue-100/50 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-emerald-100/40 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute top-1/4 -left-20 w-96 h-96 bg-blue-100/50 rounded-full blur-3xl pointer-events-none" aria-hidden="true" />
+            <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-emerald-100/40 rounded-full blur-3xl pointer-events-none" aria-hidden="true" />
 
             <div className="relative z-10 w-full max-w-md">
                 <div className="bg-white border border-slate-200/80 rounded-3xl p-8 sm:p-10 shadow-xl shadow-slate-200/50 text-slate-900">
@@ -88,16 +88,18 @@ export function Login() {
                     </div>
 
                     {error && (
-                        <div className="mb-6 bg-rose-50 border border-rose-200 text-rose-700 p-3.5 rounded-xl text-xs text-center font-medium">
+                        <div role="alert" className="mb-6 bg-rose-50 border border-rose-200 text-rose-700 p-3.5 rounded-xl text-xs text-center font-medium">
                             {error}
                         </div>
                     )}
 
                     <form onSubmit={handleEmailAuth} className="space-y-4">
                         <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email</label>
+                            <label htmlFor="login-email" className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email</label>
                             <Input
+                                id="login-email"
                                 type="email"
+                                autoComplete="email"
                                 placeholder="seu@email.com"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
@@ -107,17 +109,29 @@ export function Login() {
                             />
                         </div>
                         <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Senha</label>
-                            <Input
-                                type="password"
-                                placeholder="••••••••"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                disabled={isLoading}
-                                className="bg-slate-50/60 border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-slate-900 h-11 rounded-xl text-xs"
-                                required
-                                minLength={8}
-                            />
+                            <label htmlFor="login-password" className="text-xs font-bold text-slate-500 uppercase tracking-wider">Senha</label>
+                            <div className="relative">
+                                <Input
+                                    id="login-password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                                    placeholder="••••••••"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    disabled={isLoading}
+                                    className="bg-slate-50/60 border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-slate-900 h-11 rounded-xl text-xs pr-10"
+                                    required
+                                    minLength={isSignUp ? 8 : undefined}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword((prev) => !prev)}
+                                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors"
+                                >
+                                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                </button>
+                            </div>
                         </div>
 
                         <Button
@@ -145,7 +159,7 @@ export function Login() {
                                     <span className="w-full border-t border-slate-200" />
                                 </div>
                                 <div className="relative flex justify-center text-[10px] uppercase font-bold">
-                                    <span className="bg-white px-3 text-slate-400 tracking-wider">
+                                    <span className="bg-white px-3 text-slate-500 tracking-wider">
                                         Ou continue com
                                     </span>
                                 </div>

@@ -1,9 +1,10 @@
+import { useMemo } from 'react';
 import { format } from 'date-fns';
-import { Card } from '../ui/Card';
 import { cn } from '../../lib/utils';
 import { getIcon } from '../../lib/icons';
 
-// Helper to parse date string YYYY-MM-DD as local date without timezone offset issues
+const MAX_RECENT_ITEMS = 40;
+
 const parseLocalDate = (dateStr) => {
     if (!dateStr) return new Date();
     const [year, month, day] = dateStr.split('-').map(Number);
@@ -16,9 +17,9 @@ export function DashboardRecentTransactions({ transactions, categories, formatCu
             <div className="pt-6 px-6 pb-4 border-b border-slate-100/80 flex items-center justify-between shrink-0 bg-white/60 backdrop-blur-xs">
                 <div>
                     <h3 className="text-base font-bold text-slate-900">Transações Recentes</h3>
-                    <p className="text-xs text-slate-400">Fluxo recente & projetado</p>
+                    <p className="text-xs text-slate-500">Fluxo recente &amp; projetado</p>
                 </div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-100 px-2 py-0.5 rounded-md">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider bg-slate-100 px-2 py-0.5 rounded-md">
                     Recentes
                 </span>
             </div>
@@ -31,55 +32,55 @@ export function DashboardRecentTransactions({ transactions, categories, formatCu
 }
 
 function TransactionList({ transactions, categories, formatCurrency }) {
-    if (!transactions || transactions.length === 0) {
-        return <p className="text-sm text-gray-400">No recent transactions.</p>;
-    }
+    const categoryMap = useMemo(
+        () => new Map((categories || []).map(c => [c.id, c])),
+        [categories]
+    );
 
-    // Filter transactions: only show until the end of next month
-    const today = new Date();
-    const endOfNextMonth = new Date(today.getFullYear(), today.getMonth() + 2, 0); // Last day of next month
+    const groupedEntries = useMemo(() => {
+        if (!transactions || transactions.length === 0) return [];
 
-    const filteredTransactions = transactions.filter(t => {
-        const tDate = parseLocalDate(t.date);
-        return tDate <= endOfNextMonth;
-    });
+        const today = new Date();
+        const endOfNextMonth = new Date(today.getFullYear(), today.getMonth() + 2, 0);
 
-    if (filteredTransactions.length === 0) {
-        return <p className="text-sm text-gray-400">No transactions to display.</p>;
-    }
-
-    // Sort by date desc
-    const sorted = [...filteredTransactions].sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
-
-    // Group by Today, Yesterday, Date
-    const grouped = sorted.reduce((acc, t) => {
-        const d = parseLocalDate(t.date);
-
-        // Reset time portion of today/yesterday for accurate comparison
         const todayDate = new Date();
         todayDate.setHours(0, 0, 0, 0);
-
-        const yesterdayDate = new Date();
+        const yesterdayDate = new Date(todayDate);
         yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-        yesterdayDate.setHours(0, 0, 0, 0);
 
-        let key = format(d, 'dd/MM/yyyy'); // Updated format
+        const todayTs = todayDate.getTime();
+        const yesterdayTs = yesterdayDate.getTime();
 
-        // Check if it matches today/yesterday exactly
-        if (d.getTime() === todayDate.getTime()) key = 'TODAY';
-        else if (d.getTime() === yesterdayDate.getTime()) key = 'YESTERDAY';
+        const sorted = transactions
+            .filter(t => t.date && parseLocalDate(t.date) <= endOfNextMonth)
+            .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+            .slice(0, MAX_RECENT_ITEMS);
 
-        if (!acc[key]) acc[key] = [];
-        acc[key].push(t);
-        return acc;
-    }, {});
+        const grouped = {};
+        for (const t of sorted) {
+            const d = parseLocalDate(t.date);
+            const ts = d.getTime();
+            let key = format(d, 'dd/MM/yyyy');
+            if (ts === todayTs) key = 'HOJE';
+            else if (ts === yesterdayTs) key = 'ONTEM';
 
-    return Object.entries(grouped).map(([label, items]) => (
+            if (!grouped[key]) grouped[key] = [];
+            grouped[key].push(t);
+        }
+
+        return Object.entries(grouped);
+    }, [transactions]);
+
+    if (groupedEntries.length === 0) {
+        return <p className="text-sm text-slate-500 text-center py-8">Nenhuma transação recente.</p>;
+    }
+
+    return groupedEntries.map(([label, items]) => (
         <div key={label}>
-            <div className="text-xs font-semibold text-gray-400 uppercase mb-3">{label}</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase mb-3">{label}</div>
             <div className="space-y-4">
                 {items.map(t => {
-                    const category = categories?.find(c => c.id === t.categoryId);
+                    const category = categoryMap.get(t.categoryId);
                     const Icon = category?.icon ? getIcon(category.icon) : null;
                     const color = category?.color || (t.type === 'INCOME' ? '#10b981' : '#3b82f6');
                     const tDate = parseLocalDate(t.date);
@@ -90,23 +91,24 @@ function TransactionList({ transactions, categories, formatCurrency }) {
                             icon={
                                 Icon ? (
                                     <div
-                                        className="w-8 h-8 rounded-full flex items-center justify-center"
-                                        style={{ backgroundColor: `${color}20`, color: color }}
+                                        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                                        style={{ backgroundColor: `${color.slice(0, 7)}20`, color }}
                                     >
                                         <Icon size={16} />
                                     </div>
                                 ) : (
-                                    <div className={cn("w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs",
+                                    <div className={cn(
+                                        "w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0",
                                         t.type === 'INCOME' ? "bg-emerald-100 text-emerald-600" : "bg-blue-100 text-blue-600"
                                     )}>
-                                        {t.title.substring(0, 2).toUpperCase()}
+                                        {(t.title || 'TR').substring(0, 2).toUpperCase()}
                                     </div>
                                 )
                             }
                             title={t.title}
-                            subtitle={format(tDate, 'dd/MM/yyyy')} // Updated format
-                            amountDisplay={formatCurrency ? (t.type === 'EXPENSE' ? '-' : '+') + formatCurrency(t.amount) : (t.type === 'EXPENSE' ? '-' : '+') + `$${t.amount}`}
-                            amountColor={t.type === 'INCOME' ? "text-emerald-500" : "text-gray-900"}
+                            subtitle={format(tDate, 'dd/MM/yyyy')}
+                            amountDisplay={formatCurrency ? (t.type === 'EXPENSE' ? '-' : '+') + formatCurrency(t.amount) : `${t.amount}`}
+                            amountColor={t.type === 'INCOME' ? "text-emerald-600" : "text-slate-900"}
                             type={t.type}
                             status={t.status}
                         />
@@ -118,25 +120,28 @@ function TransactionList({ transactions, categories, formatCurrency }) {
 }
 
 function TransactionItem({ icon, title, subtitle, amountDisplay, amountColor, type, status }) {
+    const statusLabel = status === 'PROJECTED' ? 'Projetado' : status === 'PENDING' ? 'Pendente' : 'Confirmado';
+    const typeLabel = type === 'INCOME' ? 'Receita' : 'Despesa';
+
     return (
-        <div className="flex items-center justify-between group">
-            <div className="flex items-center gap-4">
+        <div className="flex items-center justify-between gap-3 group">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
                 {icon}
-                <div>
-                    <h4 className="text-sm font-bold text-gray-900">{title}</h4>
-                    <p className="text-xs text-gray-400">{subtitle}</p>
+                <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-bold text-slate-900 truncate" title={title}>{title}</h4>
+                    <p className="text-xs text-slate-500">{subtitle}</p>
                 </div>
             </div>
-            <div className="text-right">
-                <p className={cn("text-sm font-bold", amountColor)}>{amountDisplay}</p>
+            <div className="text-right shrink-0">
+                <p className={cn("text-sm font-bold font-mono", amountColor)}>{amountDisplay}</p>
                 <div className="flex items-center justify-end gap-1">
-                    <p className="text-xs text-gray-400 capitalize">{type.toLowerCase()}</p>
-                    <span className="text-xs text-gray-300">•</span>
+                    <p className="text-[11px] text-slate-500">{typeLabel}</p>
+                    <span className="text-[11px] text-slate-300">•</span>
                     <p className={cn(
-                        "text-xs font-medium capitalize",
-                        status === 'PROJECTED' ? "text-amber-500" : "text-emerald-500"
+                        "text-[11px] font-medium",
+                        status === 'PROJECTED' || status === 'PENDING' ? "text-amber-600" : "text-emerald-600"
                     )}>
-                        {status === 'PROJECTED' ? 'Projected' : 'Confirmed'}
+                        {statusLabel}
                     </p>
                 </div>
             </div>

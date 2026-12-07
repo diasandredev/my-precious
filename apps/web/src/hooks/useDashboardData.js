@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { format, addMonths, subMonths, startOfMonth, endOfMonth, isSameMonth, isAfter, isBefore, parseISO } from 'date-fns';
+import { format, addMonths, startOfMonth, isBefore, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useData } from '../contexts/DataContext';
 import { getFinancialsForMonth } from '../lib/financialPeriodUtils';
@@ -12,17 +12,16 @@ export function useDashboardData() {
 
     // 1. Total Net Worth & Trend
     const netWorthStats = useMemo(() => {
-        // Sort snapshots by date desc
-        const sortedSnapshots = [...data.snapshots].sort((a, b) => new Date(b.date) - new Date(a.date));
+        // Sort snapshots by ISO date desc without UTC shift
+        const sortedSnapshots = [...data.snapshots].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
         const getSnapshotTotal = (snapshot) => {
             if (!snapshot) return 0;
-            return Object.entries(snapshot.balances).reduce((total, [accId, bal]) => {
+            return Object.entries(snapshot.balances || {}).reduce((total, [accId, bal]) => {
                 const acc = data.accounts.find(a => a.id === accId);
                 let rate = 1;
                 const currency = acc?.currency || 'BRL';
                 if (acc && currency !== 'BRL') {
-                    // Use rates from snapshot, or 0 if missing (conservative)
                     rate = snapshot.rates?.[currency] || 0;
                 }
                 return total + (bal * rate);
@@ -32,10 +31,8 @@ export function useDashboardData() {
         const currentSnapshot = sortedSnapshots[0];
         const currentTotal = getSnapshotTotal(currentSnapshot);
 
-        // Find last month's snapshot (approx)
-        const lastMonthDate = subMonths(new Date(), 1);
-        const prevSnapshot = sortedSnapshots.find(s => isBefore(new Date(s.date), startOfMonth(new Date())));
-
+        const monthStart = startOfMonth(new Date());
+        const prevSnapshot = sortedSnapshots.find(s => isBefore(parseISO(s.date), monthStart));
         const prevTotal = getSnapshotTotal(prevSnapshot);
 
         const diff = currentTotal - prevTotal;
@@ -46,7 +43,7 @@ export function useDashboardData() {
 
     // 1.5 Assets by Currency
     const assetsByCurrency = useMemo(() => {
-        const sortedSnapshots = [...data.snapshots].sort((a, b) => new Date(b.date) - new Date(a.date));
+        const sortedSnapshots = [...data.snapshots].sort((a, b) => String(b.date).localeCompare(String(a.date)));
         const currentSnapshot = sortedSnapshots[0];
         // Even if no snapshot, we want to show the cards with 0
         const balances = currentSnapshot ? currentSnapshot.balances : {};
@@ -109,7 +106,7 @@ export function useDashboardData() {
 
     // 1.6 Asset Evolution & Allocation Data (General & Crypto)
     const { evolutionData, allocationData, cryptoStats } = useMemo(() => {
-        const sortedSnapshots = [...data.snapshots].sort((a, b) => new Date(a.date) - new Date(b.date)); // ASC for chart
+        const sortedSnapshots = [...data.snapshots].sort((a, b) => String(a.date).localeCompare(String(b.date))); // ASC for chart
 
         // Helper to check if is crypto
         const isCrypto = (acc) => ['BTC', 'ETH', 'BNB', 'XRP'].includes(acc.currency) || acc.type === 'Crypto';
@@ -198,17 +195,11 @@ export function useDashboardData() {
 
 
 
-    // 2. Chart Data (2 months back + Current + 6 months forward) & Pie Data
-    const { chartData, pieData } = useMemo(() => {
+    // 2. Chart Data (-11 to +6 months) — decoupled from breakdownFilter
+    const chartData = useMemo(() => {
         const currentDate = new Date();
         const months = [];
-        const filteredExpenses = {}; // for pie chart
 
-        // Default categories map for easy lookup
-        const cats = data.categories || [];
-        const getCat = (id) => cats.find(c => c.id === id) || { name: 'Uncategorized', color: '#9ca3af', type: 'EXPENSE' };
-
-        // Generate range: -11 to +6
         for (let i = -11; i <= 6; i++) {
             const d = addMonths(currentDate, i);
             months.push({
@@ -218,18 +209,17 @@ export function useDashboardData() {
                 fullDate: format(d, 'yyyy-MM'),
                 expense: 0,
                 income: 0,
+                expensesByCat: {},
                 isFuture: i > 0,
                 isCurrent: i === 0
             });
         }
 
-        // Calculate totals for each month using shared logic
         months.forEach(m => {
             const financials = getFinancialsForMonth(
                 m.date,
                 data.recurringTransactions,
-                data.transactions,
-                [] // fixedExpenses legacy
+                data.transactions
             );
 
             financials.forEach(item => {
@@ -238,66 +228,47 @@ export function useDashboardData() {
                 if (item.type === 'EXPENSE') {
                     m.expense += item.amount;
 
-                    // Add to Stacked Bar Data
                     const key = catId ? `exp_${catId}` : 'exp_uncategorized_expense';
-                    if (!m[key]) m[key] = 0;
-                    m[key] += item.amount;
+                    m[key] = (m[key] || 0) + item.amount;
 
-                    // Add to pie chart buckets
-                    // Only for breakdown filter matching months
-                    const isMatch = breakdownFilter === 'ALL' || m.fullDate === breakdownFilter;
-                    if (isMatch) {
-                        const pieKey = catId || 'uncategorized';
-                        if (!filteredExpenses[pieKey]) filteredExpenses[pieKey] = 0;
-                        filteredExpenses[pieKey] += item.amount;
-                    }
-
+                    const pieKey = catId || 'uncategorized';
+                    m.expensesByCat[pieKey] = (m.expensesByCat[pieKey] || 0) + item.amount;
                 } else if (item.type === 'INCOME') {
                     m.income += item.amount;
 
-                    // Add to Stacked Bar Data
                     const key = catId ? `inc_${catId}` : 'inc_uncategorized_income';
-                    if (!m[key]) m[key] = 0;
-                    m[key] += item.amount;
+                    m[key] = (m[key] || 0) + item.amount;
                 }
             });
         });
 
-        return {
-            chartData: months,
-            pieData: Object.entries(filteredExpenses).map(([catId, amount]) => {
-                const cat = getCat(catId);
-                return { name: cat.name, value: amount, color: cat.color };
-            })
-        };
-    }, [data.transactions, data.recurringTransactions, data.categories, breakdownFilter]);
+        return months;
+    }, [data.transactions, data.recurringTransactions]);
 
-    // 3. Projected Net Worth (Current + Future)
-    const projectionData = useMemo(() => {
-        const currentTotal = netWorthStats.currentTotal;
-        let runningBalance = currentTotal;
+    // 2.5 Pie Data derived cheaply from chartData + breakdownFilter
+    const pieData = useMemo(() => {
+        const catMap = new Map((data.categories || []).map(c => [c.id, c]));
+        const filteredExpenses = {};
 
-        const futureMonths = chartData.filter(d => d.isCurrent || d.isFuture);
-
-        return futureMonths.map((month, index) => {
-            if (index === 0) {
-                return { ...month, accumulatedBalance: currentTotal };
+        for (const m of chartData) {
+            if (breakdownFilter === 'ALL' || m.fullDate === breakdownFilter) {
+                for (const [catId, amount] of Object.entries(m.expensesByCat || {})) {
+                    filteredExpenses[catId] = (filteredExpenses[catId] || 0) + amount;
+                }
             }
-            const netFlow = month.income - month.expense;
-            runningBalance += netFlow;
-            return {
-                ...month,
-                accumulatedBalance: runningBalance
-            };
-        });
-    }, [chartData, netWorthStats.currentTotal]);
+        }
 
-    // 4. Total Spendings (Current Month)
+        return Object.entries(filteredExpenses).map(([catId, amount]) => {
+            const cat = catMap.get(catId) || { name: 'Sem categoria', color: '#9ca3af', type: 'EXPENSE' };
+            return { name: cat.name, value: amount, color: cat.color };
+        });
+    }, [chartData, breakdownFilter, data.categories]);
+
+    // 3. Total Spendings (Current Month)
     const currentMonthMetrics = useMemo(() => {
         const current = chartData.find(d => d.isCurrent);
         return current || { expense: 0, income: 0 };
     }, [chartData]);
-
 
     return {
         netWorthStats,
@@ -308,7 +279,6 @@ export function useDashboardData() {
         sortedAccounts,
         chartData,
         pieData,
-        projectionData,
         currentMonthMetrics,
         breakdownFilter,
         setBreakdownFilter,

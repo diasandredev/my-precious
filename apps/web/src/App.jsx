@@ -1,12 +1,14 @@
-import { useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Toaster } from 'sonner';
 import './index.css';
 
 import { Sidebar } from './components/layout/Sidebar';
 import { Login } from './pages/Login';
 import { useAuth } from './contexts/AuthContext';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Menu } from 'lucide-react';
 import { startSyncScheduler, stopSyncScheduler } from './services/sync';
+import logo from './assets/logo.png';
 
 // Lazy load feature modules
 const DashboardTab = lazy(() => import('./components/features/DashboardTab').then(module => ({ default: module.DashboardTab })));
@@ -17,18 +19,10 @@ const CalendarTab = lazy(() => import('./components/features/CalendarTab').then(
 const SettingsTab = lazy(() => import('./components/features/SettingsTab').then(module => ({ default: module.SettingsTab })));
 const RecurringTransactionsList = lazy(() => import('./components/features/RecurringTransactionsList').then(module => ({ default: module.RecurringTransactionsList })));
 
-const PlaceholderPage = ({ title }) => (
-  <div className="flex h-full items-center justify-center p-8 text-center text-muted-foreground">
-    <div className="space-y-2">
-      <h3 className="text-lg font-medium text-foreground">Coming Soon</h3>
-      <p>The {title} feature is implementing.</p>
-    </div>
-  </div>
-);
-
 function App() {
   const { user, isLoading: authLoading } = useAuth();
   const location = useLocation();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -37,6 +31,11 @@ function App() {
       stopSyncScheduler();
     };
   }, [user]);
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
 
   if (authLoading) {
     return (
@@ -47,18 +46,43 @@ function App() {
   }
 
   if (!user) {
-    return <Login />;
+    return (
+      <>
+        <Login />
+        <Toaster richColors position="bottom-right" />
+      </>
+    );
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50/60 font-sans text-slate-900 antialiased selection:bg-slate-900 selection:text-white">
-      <Sidebar />
+    <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50/60 font-sans text-slate-900 antialiased selection:bg-slate-900 selection:text-white">
+      {/* Mobile Top Header */}
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-2.5">
+          <img src={logo} alt="Precious" className="h-7 w-auto object-contain" />
+          <span className="font-bold text-slate-900 tracking-tight text-base">Precious</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsMobileMenuOpen(true)}
+          aria-label="Abrir menu"
+          aria-expanded={isMobileMenuOpen}
+          className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+        >
+          <Menu size={20} />
+        </button>
+      </header>
 
-      <main className="flex-1 overflow-hidden h-screen relative bg-slate-50/60">
-        <div className={`h-full w-full ${location.pathname === '/' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
+      <Sidebar
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
+      />
+
+      <main className="flex-1 min-w-0 lg:overflow-hidden lg:h-screen relative bg-slate-50/60">
+        <div className={`h-full w-full ${location.pathname === '/' ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} custom-scrollbar`}>
           <div className={location.pathname === '/' ? 'h-full w-full' : 'p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto'}>
             <Suspense fallback={
-              <div className="flex h-full items-center justify-center">
+              <div className="flex h-64 lg:h-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
               </div>
             }>
@@ -71,9 +95,6 @@ function App() {
                 <Route path="/settings" element={<SettingsTab />} />
                 <Route path="/recurring" element={<RecurringTransactionsList />} />
 
-                {/* Placeholders */}
-                <Route path="/notifications" element={<PlaceholderPage title="Notifications" />} />
-
                 {/* Fallback */}
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
@@ -81,6 +102,8 @@ function App() {
           </div>
         </div>
       </main>
+
+      <Toaster richColors position="bottom-right" />
     </div>
   );
 }

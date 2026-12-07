@@ -1,4 +1,4 @@
-import { History, Trash2, ChevronDown } from 'lucide-react';
+import { History, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
@@ -76,12 +76,13 @@ export function AccountsHistory({
                             <Button
                                 variant="ghost"
                                 size="icon"
+                                aria-label={`Excluir snapshot de ${format(parseISO(snap.date), 'dd/MM/yyyy')}`}
                                 onClick={(e) => handleDeleteSnapshot(e, snap.id)}
                                 className={cn(
-                                    "h-7 w-7 rounded-lg -mr-1 opacity-0 group-hover:opacity-100 transition-opacity",
+                                    "h-7 w-7 rounded-lg -mr-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity",
                                     snap.date === selectedDate && isUpdateMode
                                         ? "text-slate-300 hover:text-white hover:bg-slate-800"
-                                        : "text-slate-400 hover:text-rose-500 hover:bg-rose-50"
+                                        : "text-slate-500 hover:text-rose-500 hover:bg-rose-50"
                                 )}
                             >
                                 <Trash2 size={13} />
@@ -101,11 +102,12 @@ export function AccountsHistory({
                     <Button
                         variant="ghost"
                         size="icon"
+                        aria-label="Página anterior"
                         onClick={() => setHistoryPage(p => Math.max(1, p - 1))}
                         disabled={historyPage === 1}
                         className="h-7 w-7 rounded-lg"
                     >
-                        <ChevronDown size={14} className="rotate-90" />
+                        <ChevronLeft size={14} />
                     </Button>
 
                     {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
@@ -126,11 +128,12 @@ export function AccountsHistory({
                     <Button
                         variant="ghost"
                         size="icon"
+                        aria-label="Próxima página"
                         onClick={() => setHistoryPage(p => Math.min(totalPages, p + 1))}
                         disabled={historyPage === totalPages}
                         className="h-7 w-7 rounded-lg"
                     >
-                        <ChevronDown size={14} className="rotate-270" />
+                        <ChevronRight size={14} />
                     </Button>
                 </div>
             )}

@@ -4,7 +4,7 @@ import { AccountsHeader } from '../accounts/AccountsHeader';
 import { AccountsTable } from '../accounts/AccountsTable';
 import { AccountsHistory } from '../accounts/AccountsHistory';
 import { AccountModal } from '../accounts/AccountModal';
-import { Card } from '../ui';
+import { ConfirmDialog } from '../ui';
 
 export function AccountsTab() {
     const {
@@ -36,7 +36,9 @@ export function AccountsTab() {
         handleUpdateBalances,
         handleEditSnapshot,
         saveBalances,
-        formatCurrency
+        formatCurrency,
+        confirmDialog,
+        setConfirmDialog
     } = useAccountsData();
 
     return (
@@ -109,6 +111,15 @@ export function AccountsTab() {
                 formData={formData}
                 setFormData={setFormData}
                 handleSubmit={handleSubmit}
+            />
+
+            <ConfirmDialog
+                isOpen={Boolean(confirmDialog)}
+                onClose={() => setConfirmDialog(null)}
+                onConfirm={confirmDialog?.onConfirm}
+                title={confirmDialog?.title}
+                description={confirmDialog?.description}
+                confirmLabel={confirmDialog?.confirmLabel}
             />
         </div>
     );

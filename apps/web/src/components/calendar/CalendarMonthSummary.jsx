@@ -13,19 +13,23 @@ export function CalendarMonthSummary({ monthlyFinancials, categories, onEdit, on
     const [filterStatus, setFilterStatus] = useState('all');
     const [sortConfig, setSortConfig] = useState({ key: 'date', direction: 'asc' });
 
-    if (!monthlyFinancials) return null;
+    const history = monthlyFinancials?.history || [];
+
+    const categoryMap = useMemo(
+        () => new Map((categories || []).map(c => [c.id, c])),
+        [categories]
+    );
 
     // Derived Data for Filters
     const uniqueCategories = useMemo(() => {
         if (!categories) return [];
-        // Only show categories present in the current month history
-        const usedCategoryIds = new Set(monthlyFinancials.history.map(item => item.categoryId).filter(Boolean));
+        const usedCategoryIds = new Set(history.map(item => item.categoryId).filter(Boolean));
         return categories.filter(c => usedCategoryIds.has(c.id));
-    }, [categories, monthlyFinancials.history]);
+    }, [categories, history]);
 
     // Filter and Sort
     const filteredAndSortedHistory = useMemo(() => {
-        let result = [...monthlyFinancials.history];
+        let result = [...history];
 
         // Filtering
         if (filterName) {
@@ -62,12 +66,13 @@ export function CalendarMonthSummary({ monthlyFinancials, categories, onEdit, on
                     aValue = (a.title || a.name || '').toLowerCase();
                     bValue = (b.title || b.name || '').toLowerCase();
                     break;
-                case 'category':
-                    const catA = (categories || []).find(c => c.id === a.categoryId)?.name || 'Uncategorized';
-                    const catB = (categories || []).find(c => c.id === b.categoryId)?.name || 'Uncategorized';
+                case 'category': {
+                    const catA = categoryMap.get(a.categoryId)?.name || 'Sem categoria';
+                    const catB = categoryMap.get(b.categoryId)?.name || 'Sem categoria';
                     aValue = catA.toLowerCase();
                     bValue = catB.toLowerCase();
                     break;
+                }
                 case 'amount':
                     aValue = a.amount;
                     bValue = b.amount;
@@ -86,7 +91,9 @@ export function CalendarMonthSummary({ monthlyFinancials, categories, onEdit, on
         });
 
         return result;
-    }, [monthlyFinancials.history, filterName, filterType, filterCategory, filterStatus, sortConfig, categories]);
+    }, [history, filterName, filterType, filterCategory, filterStatus, sortConfig, categoryMap]);
+
+    if (!monthlyFinancials) return null;
 
     const handleSort = (key) => {
         setSortConfig(current => ({
@@ -308,44 +315,54 @@ export function CalendarMonthSummary({ monthlyFinancials, categories, onEdit, on
                                     <td className="py-3.5 px-5 text-center whitespace-nowrap">
                                         <span className={cn(
                                             "text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-wider inline-block",
-                                            (item.status === 'CONFIRMED' || item.status === 'PAID') 
-                                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60" 
+                                            (item.status === 'CONFIRMED' || item.status === 'PAID')
+                                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
                                                 : "bg-amber-50 text-amber-700 border border-amber-200/60"
                                         )}>
-                                            {item.status === 'PAID' ? 'CONFIRMADO' : (item.status === 'PROJECTED' ? 'PROJETADO' : 'CONFIRMADO')}
+                                            {item.status === 'PROJECTED'
+                                                ? 'PROJETADO'
+                                                : item.status === 'PENDING'
+                                                    ? 'PENDENTE'
+                                                    : 'CONFIRMADO'}
                                         </span>
                                     </td>
                                     <td className="py-3.5 px-4 text-center" onClick={e => e.stopPropagation()}>
-                                        <div className="flex items-center justify-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex items-center justify-center gap-1.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
                                             {item.status === 'PROJECTED' && (
                                                 <button
+                                                    type="button"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         onEdit(item);
                                                     }}
                                                     className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                                                     title="Confirmar lançamento"
+                                                    aria-label="Confirmar lançamento"
                                                 >
                                                     <CheckCircle size={15} />
                                                 </button>
                                             )}
                                             <button
+                                                type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     onEdit(item);
                                                 }}
-                                                className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                                                 title="Editar detalhes"
+                                                aria-label="Editar detalhes"
                                             >
                                                 <Edit2 size={15} />
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     onDelete(item);
                                                 }}
-                                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                                className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Excluir"
+                                                aria-label="Excluir"
                                             >
                                                 <Trash2 size={15} />
                                             </button>
@@ -356,8 +373,8 @@ export function CalendarMonthSummary({ monthlyFinancials, categories, onEdit, on
                         })}
                         {filteredAndSortedHistory.length === 0 && (
                             <tr>
-                                <td colSpan={7} className="p-8 text-center text-gray-400 text-sm">
-                                    No transactions found matching your filters.
+                                <td colSpan={7} className="p-8 text-center text-slate-500 text-sm">
+                                    Nenhum lançamento encontrado com os filtros selecionados.
                                 </td>
                             </tr>
                         )}

@@ -60,7 +60,7 @@ export function DashboardExpensesBreakdown({ pieData, breakdownFilter, setBreakd
     }, [chartData]);
 
     const selectedLabel = useMemo(() => {
-        if (!breakdownFilter || breakdownFilter === 'ALL') return 'All Months';
+        if (!breakdownFilter || breakdownFilter === 'ALL') return 'Todos os Meses';
         const d = parseISO(breakdownFilter);
         return format(d, "MMMM ' - ' yyyy", { locale: ptBR });
     }, [breakdownFilter]);
@@ -123,28 +123,34 @@ export function DashboardExpensesBreakdown({ pieData, breakdownFilter, setBreakd
                 </div>
             </div>
             <div className="flex-1 min-h-0">
-                <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                        <Pie
-                            data={pieData}
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={55}
-                            outerRadius={85}
-                            paddingAngle={4}
-                            dataKey="value"
-                        >
-                            {pieData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.color} stroke="#fff" strokeWidth={2} />
-                            ))}
-                        </Pie>
-                        <Tooltip
-                            formatter={(value) => formatCurrency(value)}
-                            contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0', backgroundColor: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(8px)', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)' }}
-                        />
-                        <Legend layout="vertical" align="right" verticalAlign="middle" wrapperStyle={{ fontSize: '11px', fontWeight: '500' }} />
-                    </PieChart>
-                </ResponsiveContainer>
+                {pieData && pieData.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                            <Pie
+                                data={pieData}
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={55}
+                                outerRadius={85}
+                                paddingAngle={4}
+                                dataKey="value"
+                            >
+                                {pieData.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={entry.color} stroke="#fff" strokeWidth={2} />
+                                ))}
+                            </Pie>
+                            <Tooltip
+                                formatter={(value) => formatCurrency(value)}
+                                contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0', backgroundColor: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(8px)', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)' }}
+                            />
+                            <Legend layout="horizontal" align="center" verticalAlign="bottom" wrapperStyle={{ fontSize: '11px', fontWeight: '500', paddingTop: '8px' }} />
+                        </PieChart>
+                    </ResponsiveContainer>
+                ) : (
+                    <div className="flex items-center justify-center h-full min-h-[260px] text-sm text-slate-500">
+                        Nenhuma despesa registrada neste período.
+                    </div>
+                )}
             </div>
         </Card>
     );

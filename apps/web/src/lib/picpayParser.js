@@ -85,16 +85,19 @@ export const parsePicPayPDF = async (file) => {
                         cleanAmountStr = cleanAmountStr.replace(/\./g, '').replace(',', '.');
                         const amount = parseFloat(cleanAmountStr);
 
-                        if (!isNaN(amount)) {
-                            // Parse Date
+                        if (!isNaN(amount) && amount > 0) {
+                            // Parse Date directly to YYYY-MM-DD without UTC shift
                             const [day, month, year] = dateStr.split('/');
-                            const dateObj = new Date(year, month - 1, day);
-                            const isoDate = dateObj.toISOString().split('T')[0];
+                            const isoDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+                            const cleanTime = /^\d{2}:\d{2}(:\d{2})?$/.test(String(timeStr || '').trim())
+                                ? String(timeStr).trim()
+                                : '';
 
                             transactions.push({
                                 date: isoDate,
+                                time: cleanTime,
                                 description: `PicPay - ${description}`,
-                                categoryOriginal: description, // Use description as category for now
+                                categoryOriginal: description,
                                 amount: amount,
                                 type: type,
                                 originalLine: `Page ${i}`,

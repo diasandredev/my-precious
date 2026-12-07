@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import { Card } from '../ui/Card';
 
-export function DashboardFinancialOverview({ chartData, pieData, breakdownFilter, setBreakdownFilter, categories, formatCurrency }) {
+export function DashboardFinancialOverview({ chartData, categories, formatCurrency }) {
     const [viewMode, setViewMode] = useState('6M'); // DEFAULT (-3 to +5), 3M, 6M, 1Y (Past)
 
     // Filter data based on view mode
@@ -109,7 +109,7 @@ export function DashboardFinancialOverview({ chartData, pieData, breakdownFilter
                                             <p className="text-xs text-gray-500 mb-1 font-bold uppercase">{payload[0]?.payload?.fullName || label}</p>
                                             {payload.map((p, i) => {
                                                 const isIncome = p.dataKey && p.dataKey.toString().startsWith('inc_');
-                                                const typeLabel = isIncome ? 'Income' : 'Expense';
+                                                const typeLabel = isIncome ? 'Receita' : 'Despesa';
                                                 return (
                                                     <p key={i} className="text-sm font-medium" style={{ color: p.color }}>
                                                         {p.name} <span className="text-xs opacity-75">({typeLabel})</span>: {formatCurrency(p.value)}
@@ -117,9 +117,9 @@ export function DashboardFinancialOverview({ chartData, pieData, breakdownFilter
                                                 );
                                             })}
                                             <div className="mt-2 pt-2 border-t border-gray-100">
-                                                <p className="text-xs text-gray-400 uppercase font-bold">Averages (View)</p>
-                                                <p className="text-xs text-gray-500">Income: {formatCurrency(averages.income)}</p>
-                                                <p className="text-xs text-gray-500">Expense: {formatCurrency(averages.expense)}</p>
+                                                <p className="text-xs text-slate-500 uppercase font-bold">Médias do período</p>
+                                                <p className="text-xs text-slate-600">Receita: {formatCurrency(averages.income)}</p>
+                                                <p className="text-xs text-slate-600">Despesa: {formatCurrency(averages.expense)}</p>
                                             </div>
                                         </div>
                                     );
@@ -134,14 +134,14 @@ export function DashboardFinancialOverview({ chartData, pieData, breakdownFilter
                             stroke="#22c55e"
                             strokeDasharray="3 3"
                             strokeOpacity={0.5}
-                            label={{ position: 'right', value: 'Avg Inc', fill: '#22c55e', fontSize: 10 }}
+                            label={{ position: 'insideTopRight', value: 'Média Rec.', fill: '#16a34a', fontSize: 10 }}
                         />
                         <ReferenceLine
                             y={averages.expense}
                             stroke="#ef4444"
                             strokeDasharray="3 3"
                             strokeOpacity={0.5}
-                            label={{ position: 'right', value: 'Avg Exp', fill: '#ef4444', fontSize: 10 }}
+                            label={{ position: 'insideTopRight', value: 'Média Desp.', fill: '#dc2626', fontSize: 10 }}
                         />
 
                         <Legend
@@ -189,7 +189,7 @@ export function DashboardFinancialOverview({ chartData, pieData, breakdownFilter
                             ))
                         }
                         {/* Uncategorized expenses */}
-                        <Bar dataKey="exp_uncategorized_expense" name="Uncategorized Exp" stackId="expenses" fill="#9ca3af" />
+                        <Bar dataKey="exp_uncategorized_expense" name="Desp. sem categoria" stackId="expenses" fill="#9ca3af" />
 
                         {/* Income Bar (Single or Stacked? User said Income vs Expense stacked. Usually income is one block) */}
                         {/* Let's keep Income as a separate bar stack for comparison */}
@@ -206,7 +206,7 @@ export function DashboardFinancialOverview({ chartData, pieData, breakdownFilter
                             ))
                         }
                         {/* Uncategorized income */}
-                        <Bar dataKey="inc_uncategorized_income" name="Uncategorized Inc" stackId="income" fill="#d1d5db" />
+                        <Bar dataKey="inc_uncategorized_income" name="Rec. sem categoria" stackId="income" fill="#d1d5db" />
                     </BarChart>
                 </ResponsiveContainer>
             </div>

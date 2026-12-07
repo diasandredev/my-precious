@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
+import { format } from 'date-fns';
+import { toast } from 'sonner';
 import { useData } from '../../contexts/DataContext';
 import { useCalendarData } from '../../hooks/useCalendarData';
 import { CalendarHeader } from '../calendar/CalendarHeader';
@@ -8,8 +10,7 @@ import { CalendarMonthSummary } from '../calendar/CalendarMonthSummary';
 import { FinancialItemModal } from '../calendar/FinancialItemModal';
 import { RecurringTransactionsList } from './RecurringTransactionsList';
 import { ImportDialog } from '../calendar/ImportDialog';
-import { parsePicPayPDF } from '../../lib/picpayParser';
-import { parseItauPDF } from '../../lib/itauParser';
+import { ConfirmDialog } from '../ui';
 import { parseTransactionsCSV, parseXpCSV } from '../../lib/csvParser';
 
 export function CalendarTab() {
@@ -28,22 +29,18 @@ export function CalendarTab() {
         handleDayClick,
         handleEditItem,
         handleSubmit,
-        handleImportTransactions, // Rename or use this for the data processing part
+        handleImportTransactions,
         handleDelete,
         isConfirming,
         editingItem,
-        data // Contains categories
+        data,
+        confirmDialog,
+        setConfirmDialog
     } = useCalendarData();
 
     const [view, setView] = useState('calendar');
     const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
-    
-    // --- Recurring Rules Logic (Lifted Up) ---
-    // We reuse the existing isModalOpen/formData logic from useCalendarData for standard items,
-    // but for Recurring Rules we need a separate state or reuse carefully.
-    // The previous implementation had its own state inside RecurringTransactionsList.
-    // We will create a dedicated state here for the Recurring Modal to avoid conflicts.
-    
+
     const [isRecurringModalOpen, setIsRecurringModalOpen] = useState(false);
     const [editingRule, setEditingRule] = useState(null);
     const [ruleFormData, setRuleFormData] = useState({
@@ -52,7 +49,7 @@ export function CalendarTab() {
         type: 'EXPENSE',
         categoryId: '',
         frequency: 'MONTHLY',
-        startDate: new Date().toISOString().split('T')[0],
+        startDate: format(new Date(), 'yyyy-MM-dd'),
         endDate: '',
         isVariable: false
     });
@@ -63,7 +60,6 @@ export function CalendarTab() {
         if (view === 'calendar') {
             handleDayClick(new Date());
         } else {
-            // New Recurring Rule
             setEditingRule(null);
             setRuleFormData({
                 title: '',
@@ -71,7 +67,7 @@ export function CalendarTab() {
                 type: 'EXPENSE',
                 categoryId: '',
                 frequency: 'MONTHLY',
-                startDate: new Date().toISOString().split('T')[0],
+                startDate: format(new Date(), 'yyyy-MM-dd'),
                 endDate: '',
                 isVariable: false
             });
@@ -94,17 +90,29 @@ export function CalendarTab() {
         setIsRecurringModalOpen(true);
     };
 
-    const handleDeleteRule = async (id) => {
-        if (confirm('Are you sure you want to delete this Recurring Transaction? ALL linked past and future transactions will be deleted.')) {
-            await deleteRecurringTransaction(id);
-        }
+    const handleDeleteRule = (id) => {
+        setConfirmDialog({
+            title: 'Excluir regra recorrente',
+            description: 'Tem certeza? TODOS os lançamentos passados e futuros vinculados a esta regra também serão excluídos.',
+            confirmLabel: 'Excluir tudo',
+            onConfirm: async () => {
+                await deleteRecurringTransaction(id);
+                toast.success('Regra recorrente excluída.');
+            },
+        });
     };
 
     const handleRuleSubmit = async (e) => {
         e.preventDefault();
+        const amount = parseFloat(ruleFormData.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+            toast.error('Informe um valor maior que zero.');
+            return;
+        }
+
         const commonData = {
             title: ruleFormData.title,
-            amount: parseFloat(ruleFormData.amount),
+            amount,
             type: ruleFormData.type,
             categoryId: ruleFormData.categoryId,
             frequency: ruleFormData.frequency,
@@ -116,8 +124,10 @@ export function CalendarTab() {
 
         if (editingRule) {
             await updateRecurringTransaction(editingRule.id, commonData);
+            toast.success('Regra atualizada!');
         } else {
             await addRecurringTransaction(commonData);
+            toast.success('Regra recorrente criada!');
         }
         setIsRecurringModalOpen(false);
     };
@@ -132,53 +142,36 @@ export function CalendarTab() {
             const text = await file.text();
             result = parseXpCSV(text);
         } else if (source === 'picpay') {
+            // Lazy-load pdfjs-dist (~2.3 MB) only when user imports a PDF
+            const { parsePicPayPDF } = await import('../../lib/picpayParser');
             result = await parsePicPayPDF(file);
         } else if (source === 'itau') {
+            const { parseItauPDF } = await import('../../lib/itauParser');
             result = await parseItauPDF(file);
         }
 
         if (result.transactions.length > 0) {
-            // We need to access the logic that was previously in handleFileUpload in useCalendarData
-            // Since we can't easily change the hook right now without viewing it, 
-            // I'll assume handleFileUpload (or a renamed version) accepts the list of transactions directly 
-            // OR I need to look at how handleFileUpload was implemented.
-            // Let's check useCalendarData first or assume we can pass the transactions.
-            // Wait, the original handleFileUpload took an event. I should probably check useCalendarData.
-            // But to proceed, I'll pass the parsed transactions to a method available from the hook.
-            // If the hook only exposes handleFileUpload which expects an event, I might need to refactor the hook.
-
-            // However, based on the previous file content, handleFileUpload was exposed.
-            // I'll check if I can modify the hook or if I should implement the processing here.
-            // To be safe and quick, I will modify useCalendarData to accept raw transactions or keep logic here.
-            // Actually, I should probably inspect useCalendarData to see how to properly feed it data.
-            // BUT, for this step, I will call a function `handleImportTransactions` which I will ensure exists in the hook in a separate step or assume it handles the array.
-
-            // To be safe, let's look at useCalendarData in the next step if needed. 
-            // For now, I will assume handleFileUpload handles the FILE event.
-            // I need to change the hook to accept parsed data.
-
-            // NOTE: I am calling handleImportTransactions(result.transactions) here. 
-            // I will update useCalendarData in the next step to support this.
-            handleImportTransactions(result.transactions);
+            await handleImportTransactions(result.transactions);
+        } else if (result.errors.length === 0) {
+            toast.warning('Nenhuma transação encontrada neste arquivo. Verifique se o banco selecionado está correto.');
         }
 
         if (result.errors.length > 0) {
             console.error("Import Errors:", result.errors);
-            alert(`Import completed with ${result.errors.length} errors. Check console.`);
+            toast.warning(`Importação concluída com ${result.errors.length} aviso(s).`);
         }
     };
 
     return (
         <div className="space-y-6">
             <Helmet>
-                <title>Calendar - Precious</title>
-                <meta name="description" content="View and manage your monthly financial transactions in a calendar view." />
-                <link rel="canonical" href="https://my-precious-app.com/calendar" />
+                <title>Calendário - Precious</title>
+                <meta name="description" content="Visualize e gerencie seus lançamentos financeiros mensais." />
             </Helmet>
             <CalendarHeader
                 currentMonth={currentMonth}
                 setCurrentMonth={setCurrentMonth}
-                handleFileUpload={() => setIsImportDialogOpen(true)} 
+                handleFileUpload={() => setIsImportDialogOpen(true)}
                 onAdd={handleAddClick}
                 view={view}
                 setView={setView}
@@ -215,11 +208,11 @@ export function CalendarTab() {
                 </>
             ) : (
                 <>
-                    <RecurringTransactionsList 
+                    <RecurringTransactionsList
                         onEdit={handleEditRule}
                         onDelete={handleDeleteRule}
                     />
-                    
+
                     <FinancialItemModal
                         isOpen={isRecurringModalOpen}
                         onClose={() => setIsRecurringModalOpen(false)}
@@ -238,6 +231,15 @@ export function CalendarTab() {
                 isOpen={isImportDialogOpen}
                 onClose={() => setIsImportDialogOpen(false)}
                 onImport={onImport}
+            />
+
+            <ConfirmDialog
+                isOpen={Boolean(confirmDialog)}
+                onClose={() => setConfirmDialog(null)}
+                onConfirm={confirmDialog?.onConfirm}
+                title={confirmDialog?.title}
+                description={confirmDialog?.description}
+                confirmLabel={confirmDialog?.confirmLabel}
             />
         </div>
     );
