@@ -4,7 +4,7 @@
 	"main": "src/index.ts",
 	"account_id": "c4ad0f8d66071494a6e30a30f28b62d1",
 	"workers_dev": true,
-	"preview_urls": false,
+	"preview_urls": true,
 	"compatibility_date": "2025-09-01",
 	"compatibility_flags": [
 		"nodejs_compat"

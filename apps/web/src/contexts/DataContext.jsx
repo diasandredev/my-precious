@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useAuth } from './AuthContext';
 import { fetchUserData, queueAction, syncPendingActions } from '../services/sync';
@@ -32,7 +32,7 @@ const initialData = {
         { id: 'cat_pets', name: 'Yoda', color: '#a3a3a3', type: 'EXPENSE', icon: 'Dog' },
         { id: 'cat_personal_care', name: 'Cuidados pessoais', color: '#db2777', type: 'EXPENSE', icon: 'Smile' },
         { id: 'cat_pharmacy', name: 'Farmacia', color: '#ef4444', type: 'EXPENSE', icon: 'Pill' },
-        { id: 'cat_car', name: 'Carro', color: '#28c5f5ff', type: 'EXPENSE', icon: 'Car' },
+        { id: 'cat_car', name: 'Carro', color: '#28c5f5', type: 'EXPENSE', icon: 'Car' },
 
         // Income
         { id: 'cat_salary', name: 'Salario', color: '#22c55e', type: 'INCOME', icon: 'Banknote' },
@@ -334,11 +334,14 @@ export function DataProvider({ children }) {
         syncAction({ type: 'delete', collection: 'categories', id });
     }, [syncAction]);
 
-    // Migration: PAID -> CONFIRMED
+    const migratedPaidRef = useRef(false);
+
+    // Migration: PAID -> CONFIRMED (runs once per session)
     useEffect(() => {
-        if (!loading && user && data.transactions && data.transactions.length > 0) {
+        if (!loading && user && !migratedPaidRef.current && data.transactions && data.transactions.length > 0) {
             const legacyTransactions = data.transactions.filter(t => t.status === 'PAID');
             if (legacyTransactions.length > 0) {
+                migratedPaidRef.current = true;
                 legacyTransactions.forEach(t => {
                     updateTransaction(t.id, { status: 'CONFIRMED' });
                 });
@@ -346,32 +349,55 @@ export function DataProvider({ children }) {
         }
     }, [data.transactions, loading, user, updateTransaction]);
 
+    const contextValue = useMemo(() => ({
+        data,
+        addAccount,
+        updateAccount,
+        deleteAccount,
+        addSnapshot,
+        deleteSnapshot,
+        addFixedExpense,
+        deleteFixedExpense,
+        addRecurringTransaction,
+        updateRecurringTransaction,
+        deleteRecurringTransaction,
+        skipRecurringTransaction,
+        addTransaction,
+        updateTransaction,
+        deleteTransaction,
+        addCategory,
+        updateCategory,
+        deleteCategory,
+        updateSettings,
+        formatCurrency,
+        loading,
+        syncData: syncPendingActions,
+        refreshData
+    }), [
+        data,
+        addAccount,
+        updateAccount,
+        deleteAccount,
+        addSnapshot,
+        deleteSnapshot,
+        addRecurringTransaction,
+        updateRecurringTransaction,
+        deleteRecurringTransaction,
+        skipRecurringTransaction,
+        addTransaction,
+        updateTransaction,
+        deleteTransaction,
+        addCategory,
+        updateCategory,
+        deleteCategory,
+        updateSettings,
+        formatCurrency,
+        loading,
+        refreshData
+    ]);
+
     return (
-        <DataContext.Provider value={{
-            data,
-            addAccount,
-            updateAccount,
-            deleteAccount,
-            addSnapshot,
-            deleteSnapshot,
-            addFixedExpense,
-            deleteFixedExpense,
-            addRecurringTransaction,
-            updateRecurringTransaction,
-            deleteRecurringTransaction,
-            skipRecurringTransaction,
-            addTransaction,
-            updateTransaction,
-            deleteTransaction,
-            addCategory,
-            updateCategory,
-            deleteCategory,
-            updateSettings,
-            formatCurrency,
-            loading,
-            syncData: syncPendingActions,
-            refreshData
-        }}>
+        <DataContext.Provider value={contextValue}>
             {children}
         </DataContext.Provider>
     );

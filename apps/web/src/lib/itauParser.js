@@ -141,9 +141,9 @@ export const parseItauPDF = async (file) => {
               // ISO Date YYYY-MM-DD
               const finalDate = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 
-              // Only add if description doesn't look like a header or subtotal
-              // "Total dos lançamentos" or "SALDO ANTERIOR" are not transactions
+              // Skip credit/payment lines (negative amounts) and headers/subtotals
               if (
+                amount > 0 &&
                 !description.toUpperCase().includes("TOTAL") &&
                 !description.toUpperCase().includes("SALDO")
               ) {
@@ -151,11 +151,11 @@ export const parseItauPDF = async (file) => {
                   date: finalDate,
                   description: description,
                   categoryOriginal: "Itaú Import",
-                  amount: Math.abs(amount), // Itaú expenses are positive in list
-                  type: "EXPENSE", // Defaulting to Expense for Credit Card
+                  amount,
+                  type: "EXPENSE",
                   originalLine: `Page ${i}`,
                   cardName: currentCardInfo,
-                  installment: "Única", // Default unless we parse "01/10"
+                  installment: "Única",
                 });
               }
 
@@ -167,19 +167,7 @@ export const parseItauPDF = async (file) => {
       }
     }
 
-    // Remove duplicates if any (headers sometimes repeat in parsing)
-    const uniqueTransactions = transactions.filter(
-      (t, index, self) =>
-        index ===
-        self.findIndex(
-          (t2) =>
-            t2.date === t.date &&
-            t2.description === t.description &&
-            t2.amount === t.amount,
-        ),
-    );
-
-    return { transactions: uniqueTransactions, errors };
+    return { transactions, errors };
   } catch (e) {
     console.error("Itaú PDF Parse Error", e);
     return { transactions: [], errors: [e.message] };

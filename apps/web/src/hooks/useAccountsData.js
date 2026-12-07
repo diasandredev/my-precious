@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
 import { fetchExchangeRates } from '../lib/currency';
 
 export function useAccountsData() {
@@ -8,8 +9,9 @@ export function useAccountsData() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingAccount, setEditingAccount] = useState(null);
     const [isLoadingRates, setIsLoadingRates] = useState(false);
+    const [confirmDialog, setConfirmDialog] = useState(null);
 
-    // Balance update state
+    // Balance update state (store raw strings so decimals like "0.05" and "0" can be typed cleanly)
     const [isUpdateMode, setIsUpdateMode] = useState(false);
     const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
     const [newBalances, setNewBalances] = useState({});
@@ -24,9 +26,8 @@ export function useAccountsData() {
         currency: 'BRL'
     });
 
-    // Get latest balances for display
     const sortedSnapshots = useMemo(() => {
-        return [...data.snapshots].sort((a, b) => new Date(b.date) - new Date(a.date));
+        return [...data.snapshots].sort((a, b) => String(b.date).localeCompare(String(a.date)));
     }, [data.snapshots]);
 
     const latestRates = useMemo(() => {
@@ -34,7 +35,7 @@ export function useAccountsData() {
     }, [sortedSnapshots]);
 
     const latestBalances = useMemo(() => {
-        return sortedSnapshots[0] ? sortedSnapshots[0].balances : {};
+        return sortedSnapshots[0] ? sortedSnapshots[0].balances || {} : {};
     }, [sortedSnapshots]);
 
     const totalNetWorth = useMemo(() => {
@@ -51,12 +52,21 @@ export function useAccountsData() {
         }, 0);
     }, [latestBalances, data.accounts, latestRates]);
 
-    const totalPages = Math.ceil(sortedSnapshots.length / ITEMS_PER_PAGE);
+    const totalPages = Math.max(1, Math.ceil(sortedSnapshots.length / ITEMS_PER_PAGE));
+    const safeHistoryPage = Math.min(historyPage, totalPages);
 
     const visibleSnapshots = useMemo(() => {
-        const start = (historyPage - 1) * ITEMS_PER_PAGE;
+        const start = (safeHistoryPage - 1) * ITEMS_PER_PAGE;
         return sortedSnapshots.slice(start, start + ITEMS_PER_PAGE);
-    }, [sortedSnapshots, historyPage]);
+    }, [sortedSnapshots, safeHistoryPage]);
+
+    const toStringBalances = (balancesObj = {}) => {
+        const out = {};
+        for (const [k, v] of Object.entries(balancesObj)) {
+            out[k] = v === null || v === undefined ? '' : String(v);
+        }
+        return out;
+    };
 
     const handleOpenModal = (account = null) => {
         if (account) {
@@ -73,34 +83,48 @@ export function useAccountsData() {
         e.preventDefault();
         if (editingAccount) {
             updateAccount(editingAccount.id, formData);
+            toast.success('Conta atualizada!');
         } else {
             addAccount(formData);
+            toast.success('Conta criada!');
         }
         setIsModalOpen(false);
     };
 
     const handleDelete = (id) => {
-        if (confirm('Are you sure you want to delete this account?')) {
-            deleteAccount(id);
-        }
+        const account = data.accounts.find(a => a.id === id);
+        setConfirmDialog({
+            title: 'Excluir conta',
+            description: `Tem certeza que deseja excluir a conta "${account?.name || ''}"?`,
+            confirmLabel: 'Excluir',
+            onConfirm: () => {
+                deleteAccount(id);
+                toast.success('Conta excluída.');
+            },
+        });
     };
 
     const handleDeleteSnapshot = (e, id) => {
         e.stopPropagation();
-        if (confirm('Are you sure you want to delete this snapshot?')) {
-            deleteSnapshot(id);
-        }
+        setConfirmDialog({
+            title: 'Excluir snapshot',
+            description: 'Tem certeza que deseja excluir este registro de saldo histórico?',
+            confirmLabel: 'Excluir',
+            onConfirm: () => {
+                deleteSnapshot(id);
+                toast.success('Snapshot excluído.');
+            },
+        });
     };
 
     const handleUpdateBalances = () => {
-        // Pre-fill with latest balances
-        setNewBalances(latestBalances);
+        setNewBalances(toStringBalances(latestBalances));
         setIsUpdateMode(true);
         setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
     };
 
     const handleEditSnapshot = (snapshot) => {
-        setNewBalances(snapshot.balances);
+        setNewBalances(toStringBalances(snapshot.balances));
         setSelectedDate(snapshot.date);
         setIsUpdateMode(true);
     };
@@ -108,40 +132,40 @@ export function useAccountsData() {
     const saveBalances = async () => {
         setIsLoadingRates(true);
         try {
-            // Identify active currencies from data.accounts
             const activeCurrencies = data.accounts
                 .map(acc => acc.currency)
-                .filter(c => c && c !== 'BRL'); // Filter out undefined/BRL
+                .filter(c => c && c !== 'BRL');
 
-            // Check if we already have rates for this date
             const existingSnapshot = data.snapshots.find(s => s.date === selectedDate);
-
             let rates = {};
 
             if (activeCurrencies.length === 0) {
-                // If only BRL, we don't need new rates. Use existing if available (re-saving).
                 rates = existingSnapshot?.rates || {};
             } else {
-                // Use optional chaining for safety, but typically we want to know if existingSnapshot is defined first
                 const hasAllRates = existingSnapshot && activeCurrencies.every(c => existingSnapshot.rates?.[c]);
-
                 if (hasAllRates) {
-                    console.log("Using existing rates from snapshot");
                     rates = existingSnapshot.rates;
                 } else {
                     rates = await fetchExchangeRates(selectedDate, activeCurrencies);
                 }
             }
 
+            const numericBalances = {};
+            for (const [accId, rawVal] of Object.entries(newBalances)) {
+                const parsed = parseFloat(String(rawVal).replace(',', '.'));
+                numericBalances[accId] = Number.isFinite(parsed) ? parsed : 0;
+            }
+
             addSnapshot({
                 date: selectedDate,
-                balances: newBalances,
-                rates: rates
+                balances: numericBalances,
+                rates
             });
             setIsUpdateMode(false);
+            toast.success('Saldos atualizados com sucesso!');
         } catch (error) {
             console.error("Error saving snapshot:", error);
-            alert("Failed to update snapshot (Rate Fetch Error).");
+            toast.error('Falha ao atualizar saldos (erro ao buscar cotações).');
         } finally {
             setIsLoadingRates(false);
         }
@@ -159,14 +183,14 @@ export function useAccountsData() {
         setSelectedDate,
         newBalances,
         setNewBalances,
-        historyPage,
+        historyPage: safeHistoryPage,
         setHistoryPage,
         ITEMS_PER_PAGE,
         formData,
         setFormData,
-        sortedSnapshots, // needed?
-        latestRates, // needed?
-        latestBalances, // needed for table
+        sortedSnapshots,
+        latestRates,
+        latestBalances,
         totalNetWorth,
         totalPages,
         visibleSnapshots,
@@ -177,6 +201,8 @@ export function useAccountsData() {
         handleUpdateBalances,
         handleEditSnapshot,
         saveBalances,
-        formatCurrency // from context
+        formatCurrency,
+        confirmDialog,
+        setConfirmDialog,
     };
 }

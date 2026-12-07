@@ -66,48 +66,14 @@
   @apply bg-white/90 backdrop-blur-sm border border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-200;
 }
 
-/* Auto-Hiding Scrollbar (Invisible by default, reveals on hover/scroll) */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color 0.3s ease-in-out;
-}
-
-*:hover {
-  scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 9999px;
-  transition: background-color 0.3s ease-in-out;
-}
-
-*:hover::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.7) !important;
-}
-
-/* Custom Scrollbar utility class */
+/* Custom Scrollbar utility class (scoped to avoid universal * transition overhead) */
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
 
 .custom-scrollbar:hover {
-  scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -126,9 +92,18 @@
 }
 
 .custom-scrollbar:hover::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.45);
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.75);
+}
+
+@media (pointer: coarse) {
+  .custom-scrollbar {
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+  }
 }

@@ -14,6 +14,7 @@
     "test:server": "bun --filter @my-precious/server test",
     "migrations:local": "bun --filter @my-precious/server migrations:local",
     "migrations:remote": "bun --filter @my-precious/server migrations:remote",
-    "deploy": "bun run build && bun --filter @my-precious/server deploy"
+    "deploy": "bun run build && bun --filter @my-precious/server deploy",
+    "deploy:preview": "bun run build && bun --filter @my-precious/server deploy:preview"
   }
 }

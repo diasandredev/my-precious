@@ -1,11 +1,10 @@
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { TrendingUp, TrendingDown, ArrowDownLeft, ArrowUpRight, Wallet } from 'lucide-react';
-import { Card } from '../ui/Card';
 import { cn } from '../../lib/utils';
 
 export function DashboardCards({ currentMonthMetrics, netWorthStats, formatCurrency }) {
-    const monthName = format(new Date(), 'MMMM');
+    const monthName = format(new Date(), 'MMMM', { locale: ptBR });
     const isPositiveChange = netWorthStats.percentChange >= 0;
 
     return (

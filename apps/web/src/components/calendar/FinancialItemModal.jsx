@@ -71,6 +71,7 @@ export function FinancialItemModal({ isOpen, onClose, itemType, setItemType, for
                                 <span className="absolute left-3 top-2.5 text-slate-400 text-xs font-mono font-bold">R$</span>
                                 <Input
                                     type="number"
+                                    min="0.01"
                                     step="0.01"
                                     className="pl-9 rounded-xl border-slate-200 text-xs font-mono font-semibold"
                                     value={formData.amount}
@@ -146,7 +147,7 @@ export function FinancialItemModal({ isOpen, onClose, itemType, setItemType, for
                     {/* Category Selection */}
                     <div>
                         <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Categoria</Label>
-                        <div className="grid grid-cols-3 gap-2 max-h-36 overflow-y-auto custom-scrollbar p-1 border border-slate-200/80 rounded-xl bg-slate-50/40">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto custom-scrollbar p-1 border border-slate-200/80 rounded-xl bg-slate-50/40">
                             {(categories || [])
                                 .filter(c => c.type === 'BOTH' || c.type === formData.type)
                                 .map(cat => (

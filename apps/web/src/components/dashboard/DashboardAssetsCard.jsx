@@ -84,14 +84,19 @@ export function DashboardAssetsCard({ allocationData, totalValue, formatCurrency
             </div>
 
             {/* List Header */}
-            <div className="flex text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 px-2 shrink-0">
-                <div className="flex-1">Account</div>
-                <div className="w-32 text-right hidden sm:block">Weight</div>
-                <div className="w-32 text-right">Amount</div>
+            <div className="flex text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 px-2 shrink-0">
+                <div className="flex-1">Conta</div>
+                <div className="w-32 text-right hidden sm:block">Peso</div>
+                <div className="w-32 text-right">Saldo</div>
             </div>
 
             {/* List Items - Scrollable Area */}
             <div className="space-y-1 flex-1 overflow-y-auto min-h-0 pr-1 -mr-1 custom-scrollbar">
+                {groupedData.length === 0 && (
+                    <div className="py-10 text-center text-sm text-slate-500">
+                        Nenhuma conta com saldo registrada.
+                    </div>
+                )}
                 {groupedData.map((group, index) => {
                     const isExpanded = expandedGroups[group.simpleName];
                     const hasMultiple = group.items.length > 1;
@@ -101,8 +106,17 @@ export function DashboardAssetsCard({ allocationData, totalValue, formatCurrency
                         <div key={group.id} className="rounded-lg transition-colors">
                             {/* Group Header Row */}
                             <div
-                                className={`flex items-center py-4 px-2 hover:bg-gray-50 rounded-lg cursor-pointer ${hasMultiple ? 'hover:bg-gray-50' : ''}`}
+                                role={hasMultiple ? 'button' : undefined}
+                                tabIndex={hasMultiple ? 0 : undefined}
+                                aria-expanded={hasMultiple ? Boolean(isExpanded) : undefined}
+                                className={`flex items-center py-4 px-2 rounded-lg transition-colors ${hasMultiple ? 'cursor-pointer hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900' : ''}`}
                                 onClick={() => hasMultiple && toggleGroup(group.simpleName)}
+                                onKeyDown={(e) => {
+                                    if (hasMultiple && (e.key === 'Enter' || e.key === ' ')) {
+                                        e.preventDefault();
+                                        toggleGroup(group.simpleName);
+                                    }
+                                }}
                             >
                                 <div className="flex items-center gap-3 flex-1 min-w-0">
                                     <span className={`text-gray-400 transition-transform ${isExpanded ? 'rotate-90' : ''} ${hasMultiple ? '' : 'invisible'}`}>

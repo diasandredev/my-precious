@@ -4,23 +4,71 @@ import { dbService, QUEUE_KEY } from './db';
 const SYNC_INTERVAL_MS = 60 * 1000; // 1 minute
 const BATCH_THRESHOLD = 5;
 
-type QueuedAction = BatchAction & { timestamp: number };
+type QueuedAction = BatchAction & {
+  opId: string;
+  timestamp: number;
+};
+
+export interface SyncState {
+  pendingCount: number;
+  isSyncing: boolean;
+  lastSyncedAt: number | null;
+  lastError: string | null;
+}
+
+type SyncListener = (state: SyncState) => void;
+
+const listeners = new Set<SyncListener>();
+let syncState: SyncState = {
+  pendingCount: 0,
+  isSyncing: false,
+  lastSyncedAt: null,
+  lastError: null,
+};
+
+function notifySyncState(partial?: Partial<SyncState>) {
+  if (partial) {
+    syncState = { ...syncState, ...partial };
+  }
+  listeners.forEach((fn) => fn(syncState));
+}
+
+export function getSyncState(): SyncState {
+  return syncState;
+}
+
+export function subscribeSyncState(listener: SyncListener): () => void {
+  listeners.add(listener);
+  listener(syncState);
+  getPendingActionCount()
+    .then((count) => {
+      if (count !== syncState.pendingCount) {
+        notifySyncState({ pendingCount: count });
+      }
+    })
+    .catch(() => {});
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+let opSeq = 0;
+function nextOpId(): string {
+  opSeq += 1;
+  return `${Date.now()}-${opSeq}-${Math.random().toString(36).slice(2, 7)}`;
+}
 
 const getQueue = async (): Promise<QueuedAction[]> => {
   return (await dbService.get<QueuedAction[]>(QUEUE_KEY)) || [];
 };
 
-const setQueue = async (queue: QueuedAction[]) => {
-  await dbService.set(QUEUE_KEY, queue);
-};
-
-// Normalize legacy Firestore paths (e.g., "users/uid/accounts") to plain collection name ("accounts")
+// Normalize legacy paths (e.g., "users/uid/accounts") to plain collection name ("accounts")
 const normalizeCollection = (col: string): string => {
   const parts = String(col || '').split('/').filter(Boolean);
   return parts[parts.length - 1] || col;
 };
 
-// Compaction/Deduplication Logic
+// Compaction/Deduplication Logic — always assigns a fresh opId + timestamp on mutation
 const compactQueue = (queue: QueuedAction[], newAction: QueuedAction): QueuedAction[] => {
   const normalizedCol = normalizeCollection(newAction.collection);
   const action = { ...newAction, collection: normalizedCol } as QueuedAction;
@@ -46,6 +94,7 @@ const compactQueue = (queue: QueuedAction[], newAction: QueuedAction): QueuedAct
     newQueue[existingIndex] = {
       ...existing,
       data: { ...(existing.data as any), ...(action.data as any) },
+      opId: nextOpId(),
       timestamp: Date.now(),
     };
   } else if (existing.type === 'create' && action.type === 'delete') {
@@ -55,6 +104,7 @@ const compactQueue = (queue: QueuedAction[], newAction: QueuedAction): QueuedAct
     newQueue[existingIndex] = {
       ...existing,
       data: { ...(existing.data as any), ...(action.data as any) },
+      opId: nextOpId(),
       timestamp: Date.now(),
     };
   } else if (existing.type === 'update' && action.type === 'delete') {
@@ -62,6 +112,7 @@ const compactQueue = (queue: QueuedAction[], newAction: QueuedAction): QueuedAct
       type: 'delete',
       collection: normalizedCol,
       id: targetId,
+      opId: nextOpId(),
       timestamp: Date.now(),
     } as QueuedAction;
   } else {
@@ -81,12 +132,15 @@ export const queueAction = async (
   const newAction: QueuedAction = {
     ...action,
     collection: normalizeCollection(action.collection),
+    opId: nextOpId(),
     timestamp: Date.now(),
   };
 
   const updatedQueue = await dbService.update<QueuedAction[]>(QUEUE_KEY, (queue = []) => {
     return compactQueue(queue, newAction);
   });
+
+  notifySyncState({ pendingCount: updatedQueue.length });
 
   if (options.autoSync && updatedQueue.length >= BATCH_THRESHOLD) {
     syncPendingActions();
@@ -100,24 +154,54 @@ export const getPendingActionCount = async (): Promise<number> => {
 export const syncPendingActions = async () => {
   if (isSyncing) return;
   isSyncing = true;
+  notifySyncState({ isSyncing: true });
 
   try {
-    const queue = await getQueue();
-    if (queue.length === 0) {
+    const snapshot = await getQueue();
+    if (snapshot.length === 0) {
+      notifySyncState({ pendingCount: 0, lastError: null });
       return;
     }
 
-    const actions: BatchAction[] = queue.map(({ timestamp: _ts, ...rest }) => rest as BatchAction);
+    const actions: BatchAction[] = snapshot.map(
+      ({ timestamp: _ts, opId: _opId, ...rest }) => rest as BatchAction,
+    );
     await api.syncBatch(actions);
 
-    // Only remove the synced prefix in case new actions were queued mid-flight
-    await dbService.update<QueuedAction[]>(QUEUE_KEY, (current = []) => {
-      return current.slice(queue.length);
+    // Only remove entries whose exact opId & timestamp were in the synced snapshot,
+    // preserving any edits/additions made while the network request was in flight.
+    const syncedOps = new Map<string, number>();
+    snapshot.forEach((item) => {
+      if (item.opId) syncedOps.set(item.opId, item.timestamp);
     });
+
+    const remaining = await dbService.update<QueuedAction[]>(QUEUE_KEY, (current = []) => {
+      return current.filter((item) => {
+        if (!item.opId) return false;
+        return syncedOps.get(item.opId) !== item.timestamp;
+      });
+    });
+
+    notifySyncState({
+      pendingCount: remaining.length,
+      lastSyncedAt: Date.now(),
+      lastError: null,
+    });
+
+    // If new actions arrived mid-flight, flush them too
+    if (remaining.length >= BATCH_THRESHOLD) {
+      isSyncing = false;
+      notifySyncState({ isSyncing: false });
+      await syncPendingActions();
+      return;
+    }
   } catch (error) {
+    const message = error instanceof Error ? error.message : 'Falha ao sincronizar';
     console.error('Sync failed:', error);
+    notifySyncState({ lastError: message });
   } finally {
     isSyncing = false;
+    notifySyncState({ isSyncing: false });
   }
 };
 
@@ -168,6 +252,12 @@ export const fetchUserData = async () => {
         }
       });
     }
+
+    notifySyncState({
+      pendingCount: queue.length,
+      lastSyncedAt: Date.now(),
+      lastError: null,
+    });
 
     return rawData;
   } catch (error) {

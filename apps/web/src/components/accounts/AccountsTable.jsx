@@ -109,9 +109,10 @@ export function AccountsTable({
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
                     <Input
                         placeholder="Buscar por nome da conta..."
+                        aria-label="Buscar por nome da conta"
                         value={filterName}
                         onChange={(e) => setFilterName(e.target.value)}
-                        className="pl-9.5 bg-white border-slate-200 focus:border-slate-900 rounded-xl h-10 text-xs transition-all"
+                        className="pl-10 bg-white border-slate-200 focus:border-slate-900 rounded-xl h-10 text-xs transition-all"
                     />
                 </div>
                 <div className="flex gap-2">
@@ -165,35 +166,35 @@ export function AccountsTable({
                 <table className="w-full text-left border-collapse">
                     <thead>
                         <tr className="border-b border-gray-100 bg-gray-50/50">
-                            <th className="p-4 text-xs font-semibold text-gray-400 uppercase w-12 text-center">#</th>
+                            <th className="p-4 text-xs font-semibold text-slate-500 uppercase w-12 text-center">#</th>
                             <th
-                                className="p-4 text-xs font-semibold text-gray-400 uppercase cursor-pointer hover:text-black group select-none transition-colors"
+                                className="p-4 text-xs font-semibold text-slate-500 uppercase cursor-pointer hover:text-black group select-none transition-colors"
                                 onClick={() => handleSort('name')}
                             >
                                 <div className="flex items-center">
-                                    Account Name
+                                    Conta
                                     {getSortIcon('name')}
                                 </div>
                             </th>
                             <th
-                                className="p-4 text-xs font-semibold text-gray-400 uppercase cursor-pointer hover:text-black group select-none transition-colors"
+                                className="p-4 text-xs font-semibold text-slate-500 uppercase cursor-pointer hover:text-black group select-none transition-colors"
                                 onClick={() => handleSort('type')}
                             >
                                 <div className="flex items-center">
-                                    Type
+                                    Tipo
                                     {getSortIcon('type')}
                                 </div>
                             </th>
                             <th
-                                className="p-4 text-xs font-semibold text-gray-400 uppercase text-right cursor-pointer hover:text-black group select-none transition-colors"
+                                className="p-4 text-xs font-semibold text-slate-500 uppercase text-right cursor-pointer hover:text-black group select-none transition-colors"
                                 onClick={() => handleSort('balance')}
                             >
                                 <div className="flex items-center justify-end">
-                                    Balance
+                                    Saldo
                                     {getSortIcon('balance')}
                                 </div>
                             </th>
-                            <th className="p-4 text-xs font-semibold text-gray-400 uppercase text-right w-24">Actions</th>
+                            <th className="p-4 text-xs font-semibold text-slate-500 uppercase text-right w-24">Ações</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
@@ -221,8 +222,9 @@ export function AccountsTable({
                                         <Input
                                             type="number"
                                             step="any"
-                                            value={newBalances[account.id] || ''}
-                                            onChange={(e) => setNewBalances({ ...newBalances, [account.id]: parseFloat(e.target.value) || 0 })}
+                                            aria-label={`Saldo de ${account.name}`}
+                                            value={newBalances[account.id] ?? ''}
+                                            onChange={(e) => setNewBalances({ ...newBalances, [account.id]: e.target.value })}
                                             className="text-right h-8 w-32 ml-auto"
                                             placeholder="0.00"
                                         />
@@ -248,11 +250,23 @@ export function AccountsTable({
                                     )}
                                 </td>
                                 <td className="p-4 text-right">
-                                    <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <Button variant="ghost" size="icon" onClick={() => handleOpenModal(account)} className="h-8 w-8 text-gray-400 hover:text-gray-900">
+                                    <div className="flex justify-end gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={`Editar ${account.name}`}
+                                            onClick={() => handleOpenModal(account)}
+                                            className="h-8 w-8 text-slate-500 hover:text-slate-900"
+                                        >
                                             <Edit2 size={14} />
                                         </Button>
-                                        <Button variant="ghost" size="icon" onClick={() => handleDelete(account.id)} className="h-8 w-8 text-gray-400 hover:text-red-500 hover:bg-red-50">
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={`Excluir ${account.name}`}
+                                            onClick={() => handleDelete(account.id)}
+                                            className="h-8 w-8 text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+                                        >
                                             <Trash2 size={14} />
                                         </Button>
                                     </div>
@@ -261,8 +275,8 @@ export function AccountsTable({
                         ))}
                         {filteredAndSortedAccounts.length === 0 && (
                             <tr>
-                                <td colSpan={5} className="p-8 text-center text-gray-400 text-sm">
-                                    No accounts found matching your filters.
+                                <td colSpan={5} className="p-8 text-center text-slate-500 text-sm">
+                                    Nenhuma conta encontrada com os filtros atuais.
                                 </td>
                             </tr>
                         )}

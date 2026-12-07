@@ -82,9 +82,13 @@ export default {
                 'spin-slow': 'spin-slow 20s linear infinite'
             },
             boxShadow: {
+                'xs': '0 1px 2px 0 rgb(0 0 0 / 0.04)',
                 'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.05)',
                 'glass-sm': '0 4px 16px 0 rgba(0, 0, 0, 0.03)',
                 'card-hover': '0 12px 28px -4px rgba(0, 0, 0, 0.08), 0 4px 10px -2px rgba(0, 0, 0, 0.03)',
+            },
+            backdropBlur: {
+                'xs': '2px',
             },
             fontFamily: {
                 sans: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],

@@ -1,13 +1,17 @@
 import { format, addMonths, subMonths } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import { ChevronLeft, ChevronRight, Upload, Plus } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { SyncStatus } from '../features/SyncStatus';
 import { PageHeader } from '../layout/PageHeader';
 
 export function CalendarHeader({ currentMonth, setCurrentMonth, handleFileUpload, onAdd, view, setView }) {
+    const monthLabel = format(currentMonth, 'MMMM yyyy', { locale: ptBR });
+    const capitalizedTitle = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
+
     return (
         <PageHeader
-            title={format(currentMonth, 'MMMM yyyy')}
+            title={capitalizedTitle}
             description="Acompanhamento mensal de lançamentos, receitas e compromissos futuros."
             className="mb-6"
         >
@@ -17,22 +21,27 @@ export function CalendarHeader({ currentMonth, setCurrentMonth, handleFileUpload
             {/* Date Navigation */}
             <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-xl p-0.5 shadow-xs h-9">
                 <button
+                    type="button"
                     onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
                     className="p-1.5 hover:bg-slate-100 rounded-lg transition-all text-slate-500 hover:text-slate-900 cursor-pointer"
                     title="Mês anterior"
+                    aria-label="Mês anterior"
                 >
                     <ChevronLeft size={16} />
                 </button>
                 <button
+                    type="button"
                     onClick={() => setCurrentMonth(new Date())}
                     className="text-xs font-semibold px-2 py-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                 >
                     Hoje
                 </button>
                 <button
+                    type="button"
                     onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
                     className="p-1.5 hover:bg-slate-100 rounded-lg transition-all text-slate-500 hover:text-slate-900 cursor-pointer"
                     title="Próximo mês"
+                    aria-label="Próximo mês"
                 >
                     <ChevronRight size={16} />
                 </button>

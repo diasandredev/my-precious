@@ -57,8 +57,10 @@ export function createAuth(env: Env, request: Request) {
   const reqUrl = new URL(request.url);
   const requestOrigin = reqUrl.origin;
   const isHttps = reqUrl.protocol === 'https:';
-  const baseURL = (env.BETTER_AUTH_URL || requestOrigin).replace(/\/+$/, '');
-  const trustedOrigins = Array.from(new Set([requestOrigin, baseURL]));
+  const configuredUrl = env.BETTER_AUTH_URL?.replace(/\/+$/, '');
+  const isPreviewHost = isHttps && reqUrl.hostname.includes('-my-precious.');
+  const baseURL = isPreviewHost ? requestOrigin : (configuredUrl || requestOrigin);
+  const trustedOrigins = Array.from(new Set([requestOrigin, baseURL, ...(configuredUrl ? [configuredUrl] : [])]));
 
   if (isHttps && (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32)) {
     throw new Error('BETTER_AUTH_SECRET must be configured with at least 32 characters in production');
