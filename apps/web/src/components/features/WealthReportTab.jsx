@@ -160,7 +160,7 @@ export function WealthReportTab() {
     );
 
     return (
-        <div className="space-y-6 pb-12 print:pb-0">
+        <div className="pb-12 print:pb-0">
             <Helmet>
                 <title>Relatório Patrimonial - Precious</title>
                 <meta
@@ -170,7 +170,7 @@ export function WealthReportTab() {
             </Helmet>
 
             {/* Top Action Toolbar (hidden when printing) */}
-            <div className="print:hidden sticky top-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-slate-50/90 backdrop-blur-md border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="print:hidden sticky top-0 z-20 px-4 sm:px-6 lg:px-8 py-3 bg-slate-50/90 backdrop-blur-md border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                     <Button
                         variant="outline"
@@ -259,6 +259,8 @@ export function WealthReportTab() {
                 </div>
             </div>
 
+            {/* Report Body */}
+            <div className="p-4 sm:p-6 lg:p-8 print:p-0">
             {/* Empty State */}
             {monthlySeries.length === 0 ? (
                 <Card className="p-12 text-center bg-white rounded-2xl border border-slate-200/80 max-w-2xl mx-auto">
@@ -1089,6 +1091,7 @@ export function WealthReportTab() {
                     </footer>
                 </article>
             )}
+            </div>
         </div>
     );
 }

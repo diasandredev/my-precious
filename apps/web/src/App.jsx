@@ -55,6 +55,8 @@ function App() {
     );
   }
 
+  const isFullWidthRoute = location.pathname === '/' || location.pathname === '/report';
+
   return (
     <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50/60 print:bg-white font-sans text-slate-900 antialiased selection:bg-slate-900 selection:text-white">
       {/* Mobile Top Header */}
@@ -81,7 +83,7 @@ function App() {
 
       <main className="flex-1 min-w-0 lg:overflow-hidden lg:h-screen print:h-auto print:overflow-visible relative bg-slate-50/60 print:bg-white">
         <div className={`h-full w-full ${location.pathname === '/' ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} print:h-auto print:overflow-visible custom-scrollbar`}>
-          <div className={location.pathname === '/' ? 'h-full w-full' : 'p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto print:p-0 print:max-w-none'}>
+          <div className={isFullWidthRoute ? 'h-full w-full' : 'p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto print:p-0 print:max-w-none'}>
             <Suspense fallback={
               <div className="flex h-64 lg:h-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
