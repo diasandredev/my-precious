@@ -9,6 +9,7 @@ import {
     LogOut,
     Lightbulb,
     X,
+    FileBarChart2,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import logo from '../../assets/logo.png';
@@ -122,6 +123,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }) {
             { id: '/', label: 'Dashboard', icon: LayoutDashboard },
             { id: '/accounts', label: 'Contas', icon: Wallet },
             { id: '/projections', label: 'Projeções', icon: TrendingUp },
+            { id: '/report', label: 'Relatório', icon: FileBarChart2 },
             { id: '/insights', label: 'Insights', icon: Lightbulb, badge: alertCount },
             { id: '/calendar', label: 'Calendário', icon: CalendarIcon },
         ],
@@ -206,7 +208,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }) {
     return (
         <>
             {/* Desktop Sidebar */}
-            <aside className="hidden lg:flex w-64 bg-white/95 backdrop-blur-xl border-r border-slate-200/80 flex-col h-screen sticky top-0 z-30 select-none shadow-[2px_0_12px_rgba(0,0,0,0.02)] shrink-0">
+            <aside className="hidden lg:flex print:hidden w-64 bg-white/95 backdrop-blur-xl border-r border-slate-200/80 flex-col h-screen sticky top-0 z-30 select-none shadow-[2px_0_12px_rgba(0,0,0,0.02)] shrink-0">
                 {sidebarContent}
             </aside>
 

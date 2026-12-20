@@ -1,6 +1,9 @@
+import { useNavigate } from 'react-router-dom';
+import { FileBarChart2 } from 'lucide-react';
 import { useDashboardData } from '../../hooks/useDashboardData';
 import { Helmet } from 'react-helmet-async';
 import { PageHeader } from '../layout/PageHeader';
+import { Button } from '../ui/Button';
 import { DashboardCards } from '../dashboard/DashboardCards';
 import { DashboardCurrencyCards } from '../dashboard/DashboardCurrencyCards';
 import { DashboardAssetCharts } from '../dashboard/DashboardAssetCharts';
@@ -11,6 +14,7 @@ import { DashboardExpensesBreakdown } from '../dashboard/DashboardExpensesBreakd
 import { CashFlowSankey } from '../dashboard/CashFlowSankey';
 
 export function DashboardTab() {
+    const navigate = useNavigate();
     const {
         netWorthStats,
         assetsByCurrency,
@@ -41,7 +45,15 @@ export function DashboardTab() {
                 <PageHeader
                     title="Painel Geral"
                     description="Visão consolidada do seu patrimônio, fluxo de caixa e alocação de ativos."
-                />
+                >
+                    <Button
+                        onClick={() => navigate('/report')}
+                        className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-sm"
+                    >
+                        <FileBarChart2 size={15} className="mr-1.5" />
+                        Relatório
+                    </Button>
+                </PageHeader>
 
                 <div className="space-y-4 max-w-7xl">
                     <DashboardCards

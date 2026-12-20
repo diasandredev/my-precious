@@ -1,4 +1,5 @@
-import { Edit2, Plus, Calendar, Save } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Edit2, Plus, Calendar, Save, FileBarChart2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { SyncStatus } from '../features/SyncStatus';
 import { PageHeader } from '../layout/PageHeader';
@@ -13,6 +14,8 @@ export function AccountsHeader({
     saveBalances,
     isLoadingRates
 }) {
+    const navigate = useNavigate();
+
     return (
         <PageHeader
             title="Contas & Patrimônio"
@@ -22,6 +25,10 @@ export function AccountsHeader({
                 <SyncStatus />
                 {!isUpdateMode ? (
                     <>
+                        <Button onClick={() => navigate('/report')} variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 rounded-xl text-slate-700 text-xs font-semibold shadow-xs">
+                            <FileBarChart2 size={15} className="mr-1.5 text-slate-500" />
+                            Relatório
+                        </Button>
                         <Button onClick={handleUpdateBalances} variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 rounded-xl text-slate-700 text-xs font-semibold shadow-xs">
                             <Edit2 size={15} className="mr-1.5 text-slate-500" />
                             Atualizar Saldos

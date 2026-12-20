@@ -18,6 +18,7 @@ const InsightsTab = lazy(() => import('./components/features/InsightsTab').then(
 const CalendarTab = lazy(() => import('./components/features/CalendarTab').then(module => ({ default: module.CalendarTab })));
 const SettingsTab = lazy(() => import('./components/features/SettingsTab').then(module => ({ default: module.SettingsTab })));
 const RecurringTransactionsList = lazy(() => import('./components/features/RecurringTransactionsList').then(module => ({ default: module.RecurringTransactionsList })));
+const WealthReportTab = lazy(() => import('./components/features/WealthReportTab').then(module => ({ default: module.WealthReportTab })));
 
 function App() {
   const { user, isLoading: authLoading } = useAuth();
@@ -55,9 +56,9 @@ function App() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50/60 font-sans text-slate-900 antialiased selection:bg-slate-900 selection:text-white">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50/60 print:bg-white font-sans text-slate-900 antialiased selection:bg-slate-900 selection:text-white">
       {/* Mobile Top Header */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+      <header className="lg:hidden print:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
         <div className="flex items-center gap-2.5">
           <img src={logo} alt="Precious" className="h-7 w-auto object-contain" />
           <span className="font-bold text-slate-900 tracking-tight text-base">Precious</span>
@@ -78,9 +79,9 @@ function App() {
         onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
-      <main className="flex-1 min-w-0 lg:overflow-hidden lg:h-screen relative bg-slate-50/60">
-        <div className={`h-full w-full ${location.pathname === '/' ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} custom-scrollbar`}>
-          <div className={location.pathname === '/' ? 'h-full w-full' : 'p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto'}>
+      <main className="flex-1 min-w-0 lg:overflow-hidden lg:h-screen print:h-auto print:overflow-visible relative bg-slate-50/60 print:bg-white">
+        <div className={`h-full w-full ${location.pathname === '/' ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} print:h-auto print:overflow-visible custom-scrollbar`}>
+          <div className={location.pathname === '/' ? 'h-full w-full' : 'p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto print:p-0 print:max-w-none'}>
             <Suspense fallback={
               <div className="flex h-64 lg:h-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
@@ -92,6 +93,7 @@ function App() {
                 <Route path="/projections" element={<ProjectionsTab />} />
                 <Route path="/insights" element={<InsightsTab />} />
                 <Route path="/calendar" element={<CalendarTab />} />
+                <Route path="/report" element={<WealthReportTab />} />
                 <Route path="/settings" element={<SettingsTab />} />
                 <Route path="/recurring" element={<RecurringTransactionsList />} />
 
