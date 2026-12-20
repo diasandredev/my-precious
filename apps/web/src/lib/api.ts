@@ -89,6 +89,22 @@ export interface ImportResult {
   };
 }
 
+export interface ApiKeyMetadata {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  lastUsedAt: number | null;
+  expiresAt: number | null;
+  revokedAt: number | null;
+  createdAt: number;
+}
+
+export interface CreateApiKeyResult {
+  key: string;
+  apiKey: ApiKeyMetadata;
+}
+
 export const api = {
   authProviders: () => request<{ google: boolean }>('/api/auth/providers'),
 
@@ -113,4 +129,18 @@ export const api = {
     });
     return request<{ rates: Record<string, number> }>(`/api/exchange-rates?${params.toString()}`);
   },
+
+  listApiKeys: () => request<{ keys: ApiKeyMetadata[] }>('/api/api-keys'),
+
+  createApiKey: (payload: { name: string; expiresInDays?: number | null }) =>
+    request<CreateApiKeyResult>('/api/api-keys', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  revokeApiKey: (id: string) =>
+    request<{ ok: boolean; id: string; revokedAt: number }>(
+      `/api/api-keys/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
 };

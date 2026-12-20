@@ -101,7 +101,7 @@ function Modal({ isOpen, onClose, title, children, className }) {
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                 </DialogHeader>
-                <div className="mt-4">
+                <div className="mt-4 min-w-0">
                     {children}
                 </div>
             </DialogContent>

@@ -5,6 +5,45 @@ const DEFAULT_CURRENCY_API_URL = 'https://economia.awesomeapi.com.br';
 const ALLOWED_CURRENCY_RE = /^[A-Z0-9]{2,10}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+export async function fetchTodayRatesToBRL(
+  currencies: string[],
+  env: Env,
+): Promise<Record<string, number>> {
+  const targetCurrencies = [
+    ...new Set(
+      currencies
+        .map((c) => c.trim().toUpperCase())
+        .filter((c) => c && c !== 'BRL' && ALLOWED_CURRENCY_RE.test(c)),
+    ),
+  ];
+
+  if (targetCurrencies.length === 0) {
+    return {};
+  }
+
+  const apiBaseUrl = (env.CURRENCY_API_URL || DEFAULT_CURRENCY_API_URL).replace(/\/+$/, '');
+  const headers: Record<string, string> = {};
+  if (env.CURRENCY_API_TOKEN) {
+    headers['x-api-key'] = env.CURRENCY_API_TOKEN;
+  }
+
+  const pairs = targetCurrencies.map((c) => `${c}-BRL`).join(',');
+  const res = await fetch(`${apiBaseUrl}/last/${pairs}`, { method: 'GET', headers });
+  if (!res.ok) {
+    throw new Error(`Exchange rate upstream error (${res.status})`);
+  }
+
+  const data = (await res.json()) as Record<string, { bid?: string }>;
+  const rates: Record<string, number> = {};
+  for (const curr of targetCurrencies) {
+    const key = `${curr}BRL`;
+    if (data[key]?.bid) {
+      rates[curr] = parseFloat(data[key].bid);
+    }
+  }
+  return rates;
+}
+
 export async function handleCurrencyRoutes(
   request: Request,
   url: URL,
@@ -45,20 +84,7 @@ export async function handleCurrencyRoutes(
 
   try {
     if (isToday) {
-      const pairs = targetCurrencies.map((c) => `${c}-BRL`).join(',');
-      const res = await fetch(`${apiBaseUrl}/last/${pairs}`, { method: 'GET', headers });
-      if (!res.ok) {
-        return errorJson(`Exchange rate upstream error (${res.status})`, 502);
-      }
-
-      const data = (await res.json()) as Record<string, { bid?: string }>;
-      const rates: Record<string, number> = {};
-      for (const curr of targetCurrencies) {
-        const key = `${curr}BRL`;
-        if (data[key]?.bid) {
-          rates[curr] = parseFloat(data[key].bid);
-        }
-      }
+      const rates = await fetchTodayRatesToBRL(targetCurrencies, env);
       return json({ rates });
     }
 

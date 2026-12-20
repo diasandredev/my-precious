@@ -1,7 +1,9 @@
 import { cleanupExpiredAuth, getSessionUser, handleAuthRoutes } from './auth.ts';
 import { errorJson, isAllowedOrigin, json } from './http.ts';
-import { handleSyncRoutes } from './routes/sync.ts';
+import { handleApiKeyRoutes } from './routes/apiKeys.ts';
 import { handleCurrencyRoutes } from './routes/currency.ts';
+import { handleMcpRoutes } from './routes/mcp.ts';
+import { handleSyncRoutes } from './routes/sync.ts';
 import type { Env } from './types.ts';
 
 function withSecurityHeaders(response: Response, isHttps: boolean): Response {
@@ -21,7 +23,7 @@ function withSecurityHeaders(response: Response, isHttps: boolean): Response {
 }
 
 export default {
-  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const isHttps = url.protocol === 'https:';
 
@@ -33,20 +35,27 @@ export default {
     // All API routes
     if (url.pathname.startsWith('/api/')) {
       try {
-        // 1. Better Auth routes (/api/auth/*)
+        // 1. Remote MCP endpoint (/api/mcp) — authenticated via Bearer API key (no cookies/CSRF)
+        const mcpResponse = await handleMcpRoutes(request, url, env, ctx);
+        if (mcpResponse) return withSecurityHeaders(mcpResponse, isHttps);
+
+        // 2. Better Auth routes (/api/auth/*)
         const authResponse = await handleAuthRoutes(request, url, env);
         if (authResponse) return withSecurityHeaders(authResponse, isHttps);
 
-        // 2. CSRF origin check for app mutation routes
+        // 3. CSRF origin check for app mutation routes
         if (!isAllowedOrigin(request, env.BETTER_AUTH_URL)) {
           return withSecurityHeaders(errorJson('Origin not allowed', 403), isHttps);
         }
 
-        // 3. Authenticated app routes
+        // 4. Authenticated app routes
         const user = await getSessionUser(request, env);
         if (!user) {
           return withSecurityHeaders(errorJson('Unauthorized', 401, 'auth/unauthorized'), isHttps);
         }
+
+        const apiKeyResponse = await handleApiKeyRoutes(request, url, env, user);
+        if (apiKeyResponse) return withSecurityHeaders(apiKeyResponse, isHttps);
 
         const syncResponse = await handleSyncRoutes(request, url, env, user);
         if (syncResponse) return withSecurityHeaders(syncResponse, isHttps);

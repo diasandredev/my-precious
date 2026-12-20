@@ -7,6 +7,7 @@ import { Card, Button, Label, Input, Modal, IconPicker, ConfirmDialog } from '..
 import { Save, Plus, Trash2, Edit2, Download, Upload, Loader2 } from 'lucide-react';
 import { getIcon } from '../../lib/icons';
 import { PageHeader } from '../layout/PageHeader';
+import { ApiKeysSection } from './ApiKeysSection';
 
 const sanitizeHex6 = (color) => {
     const raw = String(color || '#3b82f6').trim();
@@ -293,6 +294,9 @@ export function SettingsTab() {
                     )}
                 </div>
             </SettingsSection>
+
+            {/* API Keys & MCP */}
+            <ApiKeysSection />
 
             {/* Categories Management */}
             <SettingsSection
